@@ -56,7 +56,16 @@ linked automatically because they encode the same protein.</p>
       <label for="insert_sequence">Ordered insert sequence</label>
       <textarea id="insert_sequence" name="insert_sequence" class="seq" rows="10" required
                 placeholder="Paste exactly what you ordered, including the Type IIS sites and overhangs or the Gibson homology arms. FASTA headers and line numbers are stripped automatically.">{{ f.get('insert_sequence', '') }}</textarea>
-      <div class="hint">This is the only sequence stored for the construct. Everything else is computed from it and the vector.</div>
+      <div class="hint">This is the only sequence stored for the construct.
+      Everything else is computed from it and the vector.</div>
+      <div class="hint"><strong>Several fragments for this one
+      cassette?</strong> Paste them all here, as FASTA or separated by a
+      blank line, and they are joined to each other before the ends meet
+      the backbone — by their overhangs for Golden Gate, by their
+      homology for Gibson. A line-wrapped sequence still counts as one
+      fragment. The order you paste them in does not matter; the order
+      they join in is read off the overhangs, reported on the record, and
+      the assembly is refused if more than one order would work.</div>
 
       {% if dual_vectors %}
       <details class="second-site" {% if f.get('insert_sequence2') %}open{% endif %}>
@@ -67,7 +76,9 @@ linked automatically because they encode the same protein.</p>
           inserts in one Golden Gate reaction. Paste the second one here
           and both go in together, each to the site its overhangs fit; the
           construct then carries two proteins. Leave it empty to fill the
-          first site only and leave the second stuffer where it is.</p>
+          first site only and leave the second stuffer where it is.
+          This box takes several fragments for its own cassette too, the
+          same way as the first.</p>
         <label for="insert_sequence2">Second ordered insert</label>
         <textarea id="insert_sequence2" name="insert_sequence2" class="seq" rows="8"
                   placeholder="the fragment for the second site, with its own Type IIS sites and overhangs">{{ f.get('insert_sequence2', '') }}</textarea>

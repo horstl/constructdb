@@ -24,7 +24,7 @@ from urllib.parse import quote_plus
 
 from . import (export, genbank_io, orders, revisions, sap, sequencing,
                service, similarity, structure)
-from .assembly import AssemblyError, clean_sequence
+from .assembly import AssemblyError, clean_sequence, fragment_sequences
 from .config import (
     BASE_DIR, DATA_DIR, MAX_ORDER_BYTES, MAX_STRUCTURE_BYTES,
     SECRET_KEY, SHARED_PASSWORD, VIEWER_PASSWORD,
@@ -1891,12 +1891,25 @@ def correct_construct(request: Request, identifier: str,
         raise HTTPException(400, "No such vector.")
     revisions.attribute(session, changed_by.strip(), why.strip())
 
+    # Keep the text as pasted: a cassette can be several fragments, and
+    # cleaning them into one string here would concatenate them through
+    # their Type IIS flanks and assemble nonsense. Each fragment is
+    # validated on its own; the service splits the text again when it
+    # builds.
     try:
-        new_insert = clean_sequence(insert_sequence)
-        new_second = (clean_sequence(insert_sequence2)
-                      if insert_sequence2.strip() else "")
+        new_parts = fragment_sequences(insert_sequence)
+        second_parts = (fragment_sequences(insert_sequence2)
+                        if insert_sequence2.strip() else [])
     except AssemblyError as exc:
         raise HTTPException(400, str(exc))
+    new_insert = insert_sequence.strip() if new_parts else ""
+    new_second = insert_sequence2.strip() if second_parts else ""
+
+    def _described(parts: list[str]) -> str:
+        total = sum(len(p) for p in parts)
+        if len(parts) <= 1:
+            return f"{total} bp"
+        return f"{total} bp in {len(parts)} fragments"
     if new_second and not vector.is_multi_site:
         raise HTTPException(
             400, f"{vector.name} has one cloning site, so it cannot take a "
@@ -1906,11 +1919,14 @@ def correct_construct(request: Request, identifier: str,
     old_insert = construct.insert_sequence or ""
     old_second = next((k.insert_sequence for k in construct.extra_cassettes
                        if k.position == 2), "")
+    old_parts = fragment_sequences(old_insert) if old_insert.strip() else []
+    old_second_parts = (fragment_sequences(old_second)
+                        if old_second.strip() else [])
     changes: list[str] = []
     if new_insert != old_insert:
         changes.append(
-            f"insert sequence replaced ({len(old_insert)} bp -> "
-            f"{len(new_insert)} bp)"
+            f"insert sequence replaced ({_described(old_parts)} -> "
+            f"{_described(new_parts)})"
         )
     if vector.id != construct.vector_id:
         changes.append(f"vector changed from {construct.vector.name} to {vector.name}")
@@ -1924,11 +1940,12 @@ def correct_construct(request: Request, identifier: str,
         if not new_second:
             changes.append("second insert removed")
         elif not old_second:
-            changes.append(f"second insert added ({len(new_second)} bp)")
+            changes.append(
+                f"second insert added ({_described(second_parts)})")
         else:
             changes.append(
-                f"second insert replaced ({len(old_second)} bp -> "
-                f"{len(new_second)} bp)")
+                f"second insert replaced ({_described(old_second_parts)} -> "
+                f"{_described(second_parts)})")
 
     construct.insert_sequence = new_insert
     construct.vector = vector

@@ -1,6 +1,31 @@
 # Internals
 
-How the code is arranged, how the tests are built, and a few decisions that are not obvious from the outside.
+How the code is arranged, how the tests are built, and a few decisions
+that are not obvious from the outside.
+
+## Who wrote it
+
+Claude (Anthropic), model **Claude Opus 5**, wrote the code, in a working
+conversation with Horst Lechner, who set the requirements, supplied the
+lab's own plasmids and synthesis orders as test material, found the cases
+that broke it, and deployed it.
+
+It is worth knowing when reading what follows. The comments in this
+codebase are longer than usual and explain *why* a thing is done, not
+what the line does — several of them record a bug and the reason it
+happened, because that is the part which is expensive to rediscover. The
+revision snapshots moved from `before_flush` to `after_flush` because
+primary keys and column defaults do not exist yet in the earlier hook;
+Golden Gate fragments are tried in both orientations because not doing so
+reported one confident answer where two plasmids were possible; a product
+must contain backbone because a fragment with compatible ends will
+otherwise circularise by itself and be offered as the construct. Those
+notes are in the code at the point they matter.
+
+Where a check could be made self-fulfilling, it is not: the fixtures that
+matter are built by a different route from the code they test, and
+`tests/build_fixtures.py` keeps its own `revcomp` rather than importing
+the one under test, deliberately.
 
 ## Layout
 

@@ -18,6 +18,12 @@ from Bio.Seq import Seq
 FORBIDDEN = ["GGTCTC", "GAGACC", "CGTCTC", "GAGACG", "GAAGAC", "GTCTTC"]
 
 
+def revcomp(seq: str) -> str:
+    """Reverse complement. Deliberately not imported from app.assembly:
+    this file is the independent half of the comparison."""
+    return seq.translate(str.maketrans("ACGTacgt", "TGCAtgca"))[::-1]
+
+
 def rand_dna(n: int, rng: random.Random | None = None) -> str:
     """Random DNA with no Type IIS recognition site in it."""
     rng = rng or random.Random(7)
@@ -100,6 +106,72 @@ def build_golden_gate_fixture():
     return vector, insert, expected_product
 
 
+def build_series_fixture(parts: int = 3):
+    """A multi-part Golden Gate: one cassette built from several fragments.
+
+    Returns (vector, fragments, expected_product). The vector is the one
+    from `build_golden_gate_fixture`, cut twice, and the payload is the
+    same -- split into `parts` fragments that join each other by their own
+    overhangs before the ends meet the backbone.
+
+    That makes the strongest check available: assembling these fragments
+    must give a plasmid identical to the one the single insert gives, so
+    the test compares against a known answer rather than against itself.
+
+    Split points are chosen so that every junction overhang is distinct
+    from every other and from its own reverse complement, which is what a
+    real multi-part design has to do as well. The fixture asserts it
+    rather than hoping.
+    """
+    if parts < 1:
+        raise ValueError("need at least one fragment")
+    vector, _, expected_product = build_golden_gate_fixture()
+    body = PAYLOAD_CDS
+
+    # candidate boundaries on codon lines, spread evenly, nudged until the
+    # overhangs they create are usable
+    step = len(body) // parts
+    cuts: list[int] = []
+    for k in range(1, parts):
+        at = (k * step) // 3 * 3
+        for nudge in range(0, 60, 3):
+            for position in (at + nudge, at - nudge):
+                if position <= 0 or position >= len(body) - 4:
+                    continue
+                overhang = body[position:position + 4]
+                taken = [body[c:c + 4] for c in cuts] + [OH1, OH2]
+                if overhang in taken or revcomp(overhang) in taken:
+                    continue
+                if overhang == revcomp(overhang):
+                    continue          # self-complementary: ligates to itself
+                cuts.append(position)
+                break
+            else:
+                continue
+            break
+        else:
+            raise AssertionError(f"no usable overhang near {at}")
+    cuts.sort()
+
+    bounds = [0] + cuts + [len(body)]
+    pieces = [body[a:b] for a, b in zip(bounds, bounds[1:])]
+    assert "".join(pieces) == body
+
+    overhangs = [p[:4] for p in pieces] + [OH2]
+    assert len(set(overhangs)) == len(overhangs), "overhangs must be unique"
+
+    # Each fragment carries its own left overhang and is followed by the
+    # next one's, which is the overhang the enzyme leaves on its right.
+    fragments = []
+    for index, piece in enumerate(pieces):
+        right = overhangs[index + 1]
+        fragments.append(
+            "TTGAAG" + "GGTCTC" + "A" + piece + right + "T" + "GAGACC"
+            + "CTTCAA")
+
+    return vector, fragments, expected_product
+
+
 # the stop codon is OH2[:3]; everything after it is the terminator region
 END_ANCHOR_GG = OH2[3:] + T7_TERM[:24]
 END_ANCHOR_GIBSON = T7_TERM[:24]
@@ -162,6 +234,44 @@ class TwoSite:
     end_anchor_a: str
     anchor_b: str
     end_anchor_b: str
+
+
+def build_gibson_series_fixture(parts: int = 3, overlap: int = 30):
+    """A Gibson insert split into several fragments. Deterministic.
+
+    Returns (vector, fragments, expected_product). The vector and the
+    final plasmid are those of `build_gibson_fixture`, so assembling the
+    fragments has a known right answer: the same plasmid the single
+    insert gives.
+
+    Consecutive fragments share `overlap` nt, the way primer tails or
+    synthesis would put it there. The outermost fragments keep the
+    vector homology arms, since those are what locate the insertion.
+    """
+    if parts < 1:
+        raise ValueError("need at least one fragment")
+    vector, insert, expected_product = build_gibson_fixture()
+    if parts == 1:
+        return vector, [insert], expected_product
+
+    # Cut points spread through the insert, far enough in that each
+    # fragment keeps its own homology and the shared stretches do not
+    # run into each other.
+    usable = len(insert) - 2 * overlap
+    step = usable // parts
+    cuts = [overlap + k * step for k in range(1, parts)]
+
+    fragments = []
+    bounds = [0] + cuts + [len(insert)]
+    for index, (start, end) in enumerate(zip(bounds, bounds[1:])):
+        stop = end + overlap if index < parts - 1 else end
+        fragments.append(insert[start:stop])
+
+    # The join must be recoverable: each neighbour pair shares exactly the
+    # designed stretch, and no accidental longer match exists.
+    for a, b in zip(fragments, fragments[1:]):
+        assert a[-overlap:] == b[:overlap], "designed overlap missing"
+    return vector, fragments, expected_product
 
 
 def build_two_site_fixture() -> TwoSite:

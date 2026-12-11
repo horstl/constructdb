@@ -34,6 +34,13 @@ __pycache__/
 # and in whatever backs /etc up.
 deploy/site-local/
 
+# Any vhost for a real site, wherever it is put. A file named for one
+# server has no business in a public repository; the generic examples
+# shipped here are apache-constructdb*.conf and nginx-constructdb.conf,
+# and nothing else in deploy/ should be a vhost.
+deploy/*-vhost.conf
+deploy/*vhost*.conf
+
 # The service user's home directory is /opt/constructdb, so anything it
 # accumulates lands in the working tree. None of it belongs in the repo.
 .gitconfig

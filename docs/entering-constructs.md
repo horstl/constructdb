@@ -30,6 +30,71 @@ are asked for that a vector would otherwise supply:
 Both can be changed afterwards under **Expression cassette** on the
 construct page, which recomputes everything.
 
+## Several fragments for one cassette
+
+A cassette does not have to arrive as one piece. A promoter, a gene and
+a terminator ordered separately, or a long gene split because the vendor
+would not synthesise it whole, go into the same box: paste them as FASTA
+or separated by a blank line. A line-wrapped sequence is still one
+fragment, since wrapping is how every tool exports.
+
+The order they are pasted in does not matter. For Golden Gate the order
+is read off the overhangs, and for Gibson off the terminal homology; a
+fragment entered as its reverse complement is placed the right way round
+either way. What comes out is **one** cassette with one protein, not one
+per fragment — the fragments are how it was ordered, not what it is.
+
+The record says which overhangs made the internal joins, for example
+
+    4 fragments joined in the order the overhangs allow, at GAAG, TCTA, ATCT
+
+and those four-base strings are the thing to check against the design,
+because they are the whole of what decided the order.
+
+### What is refused, and why that is the point
+
+A multi-part assembly is only worth trusting if the engine will not
+guess. Every arrangement of every fragment, in both orientations, is
+enumerated, and the assembly goes through only when exactly one product
+comes out. Refused cases include:
+
+- a fragment left out, or one entered twice
+- overhangs that let a fragment drop into its slot **both ways round**:
+  two different plasmids are then possible and the reaction gives both
+- fragments that close into a circle among themselves, without the
+  backbone — a real molecule, but one that carries no origin and will
+  not transform
+- fragments of one cassette whose overhangs put backbone between them,
+  which means they were assigned to the wrong site
+- for Gibson, the same stretch at more than one junction: a shared
+  terminator or the same tag on two fragments can be joined in more
+  than one order, and the reaction gives a mixture
+
+The refusal always names the overhangs or arms it was working with, so
+the fix is usually visible in the message.
+
+### How much to trust it
+
+For Golden Gate, a great deal. The junctions are exact four-base (or
+three-base, for SapI) strings fixed by the enzyme, there is no judgement
+involved, and the product is checked to contain no surviving recognition
+site. If the design is sound the engine produces the one right sequence;
+if it is not, it says so instead of choosing.
+
+For Gibson, less, and the reason is chemistry rather than code. A
+junction is however much homology the primers put there, not something
+the enzyme defines, so three things are true that are not true of Golden
+Gate: the exact overlap boundary is a convention, so the sequence is
+certain while the annotation of where one fragment ends is a choice;
+repeated sequence makes junctions ambiguous and will be refused more
+often; and a four-fragment Gibson with short overlaps can misassemble in
+the tube in ways no amount of sequence analysis predicts. The engine is
+confident about the **intended** product. Sequence the result.
+
+Gibson fills one insertion site, however many fragments go into it. Two
+separate insertion points in one reaction need a vector with two Golden
+Gate sites, where the enzyme defines the junctions.
+
 ## Cleavage steps
 
 Processing is set with checkboxes rather than by writing JSON: Kex2,

@@ -157,8 +157,12 @@ everything else runs. See `tests/lab_fixtures.py` and
 ## Known limits
 
 
-- Two inserts per assembly, into two sites of one vector, in one pot.
-  Three or more fragments are not supported.
+- Golden Gate takes any number of fragments: several joined to each
+  other to build one cassette, several cassettes in one pot, or both.
+  Gibson takes any number of fragments at one insertion site, but only
+  one site, because nothing in a homology reaction tells two insertion
+  points apart. Every arrangement has to come out unique or the assembly
+  is refused.
 - No primer design and no codon optimisation.
 - Nanopore reads are not read; Sanger `.ab1` is.
 - The eLabFTW and Benchling connections are link fields, not API
@@ -173,8 +177,39 @@ everything else runs. See `tests/lab_fixtures.py` and
   you later need to know who changed what for certain, that is a schema
   change, not a bolt-on.
 
+## How this was written
+
+The code was written by Claude (Anthropic), model **Claude Opus 5**,
+working from the requirements, the lab's real plasmids and order files,
+and the corrections of Horst Lechner, who specified what it had to do,
+tested it against actual constructs, and runs it. Design decisions —
+what the identifiers look like, deriving everything from the sequence
+rather than asking anyone to type it, refusing an ambiguous assembly
+instead of picking one — came out of that back and forth.
+
+This is said plainly because it bears on how you should read the code.
+Two things follow:
+
+- The tests are the assurance, not an author's reputation. There are
+  twenty-four suites, no framework, and each one prints what it checked.
+  Where a result could be computed two ways, they compare against the
+  other way rather than against a stored answer: a multi-fragment
+  assembly is checked by reproducing the plasmid the single-insert
+  fixture gives, Sanger verdicts against an independently built trace,
+  order parsing against a second reading of the same file. Run them.
+- For anything where being wrong matters — a protein you are about to
+  express, a sequence you are about to order — check the output against
+  a tool you already trust the first few times. That is sound advice for
+  any new software and more so here.
+
+Bugs, and the reasoning behind a piece of code, are in the comments and
+in [docs/internals.md](docs/internals.md).
+
 ## Licence
 
-MIT; see [LICENSE](LICENSE). The two vendored JavaScript libraries keep
-their own licences — see [THIRD-PARTY.md](THIRD-PARTY.md). If it was
-useful in your work, [CITATION.cff](CITATION.cff) says how to cite it.
+MIT; see [LICENSE](LICENSE). The copyright is Horst Lechner's: Claude is
+a tool, and the person who directed the work and is answerable for it
+holds the rights, which is also why `CITATION.cff` names him and not a
+model. The two vendored JavaScript libraries keep their own licences —
+see [THIRD-PARTY.md](THIRD-PARTY.md). If it was useful in your work,
+[CITATION.cff](CITATION.cff) says how to cite it.

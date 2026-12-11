@@ -7,7 +7,8 @@ abstract: >-
   simulates Golden Gate and Gibson assemblies, locates the reading frame,
   applies cleavage steps, computes protein properties, judges Sanger reads
   against the expected sequence, and keeps a revertable history of every
-  change.
+  change. The code was written by Claude (Anthropic), model Claude Opus 5,
+  to the author's requirements and against his laboratory's own constructs.
 type: software
 authors:
   - family-names: Lechner

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from . import genbank_io, protparam
 from .assembly import (AssemblyError, AssemblyResult, assemble,
-                       clean_sequence, revcomp)
+                       clean_sequence, fragment_sequences, revcomp)
 from .models import (Cassette, Construct, Design, Project, Vector,
                      protein_hash)
 from .processing import (
@@ -171,7 +171,10 @@ def _rebuild_assembly(construct: Construct, session: Session) -> BuildResult:
 
     enzymes = list(dict.fromkeys(site.enzyme for site, _, _ in filled))
     try:
-        result = assemble(vector.sequence, [seq for _, seq, _ in filled],
+        # One list of fragments per site, so the engine knows which
+        # pieces belong together even when their overhangs would allow
+        # another arrangement.
+        result = assemble(vector.sequence, [frags for _, frags, _ in filled],
                           vector.method, enzymes)
     except AssemblyError as exc:
         return _fail(construct, [f"Assembly failed: {exc}"])
@@ -181,7 +184,12 @@ def _rebuild_assembly(construct: Construct, session: Session) -> BuildResult:
     messages.extend(result.warnings)
 
     circular = bool(vector.is_circular)
-    for index, (site, insert, row) in enumerate(filled):
+    for index, (site, fragments, row) in enumerate(filled):
+        # Downstream wants "the insert" for messages and for the anchor
+        # check. With several fragments there is no single ordered piece,
+        # so they are concatenated for that purpose only -- never for
+        # assembly, which goes by overhangs above.
+        insert = "".join(fragments)
         span = (result.insert_spans[index]
                 if index < len(result.insert_spans) else None)
         where = "" if len(filled) == 1 else f"{site.label}: "
@@ -236,25 +244,33 @@ def backbone_match(vector_sequence: str, plasmid: str, circular: bool = True,
     return found, total
 
 
-def _filled_sites(construct: Construct) -> list[tuple[object, str, object]]:
-    """The cloning sites that have an insert, with that insert.
+def _filled_sites(construct: Construct) -> list[tuple[object, list, object]]:
+    """The cloning sites that have an insert, with the fragments for each.
 
     A one-pot reaction only uses the enzymes of the cassettes actually
     being filled: leave the second site empty and its stuffer stays where
     it is, which is a perfectly good way to use a two-site vector.
+
+    One site can be filled by more than one fragment. A cassette built
+    from a promoter, a gene and a terminator is three ordered pieces that
+    join each other before the ends meet the backbone, and it is still
+    one cassette making one protein -- so what is returned per site is a
+    list of fragments, not a sequence, and everything downstream still
+    sees one cassette per site.
     """
     sites = construct.vector.sites
-    filled: list[tuple[object, str, object]] = []
+    filled: list[tuple[object, list, object]] = []
     if construct.insert_sequence.strip():
-        filled.append((sites[0], clean_sequence(construct.insert_sequence),
-                       None))
+        filled.append(
+            (sites[0], fragment_sequences(construct.insert_sequence), None))
     for extra in construct.extra_cassettes:
         if not extra.insert_sequence.strip():
             continue
         site = next((s for s in sites if s.position == extra.position),
                     sites[0])
-        filled.append((site, clean_sequence(extra.insert_sequence), extra))
-    return filled
+        filled.append((site, fragment_sequences(extra.insert_sequence),
+                       extra))
+    return [(site, frags, row) for site, frags, row in filled if frags]
 
 
 def _clear_derived(construct: Construct) -> None:
