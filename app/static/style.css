@@ -1,0 +1,388 @@
+:root {
+  --bg: #fbfaf8;
+  --panel: #ffffff;
+  --ink: #1d1c1a;
+  --muted: #6a675f;
+  --line: #ddd9d1;
+  --accent: #38597a;
+  --accent-soft: #eaf0f6;
+  --ok: #2f6b43;
+  --warn: #8a5a12;
+  --warn-bg: #fdf4e3;
+  --err: #96342b;
+  --err-bg: #fbeceb;
+  --mono: "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
+  --serif: Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+h1, h2, h3 { font-family: var(--serif); font-weight: 600; letter-spacing: -0.01em; }
+h1 { font-size: 1.6rem; margin: 0 0 0.2rem; }
+h2 { font-size: 1.2rem; margin: 2rem 0 0.6rem; }
+h3 { font-size: 1rem; margin: 1.2rem 0 0.4rem; }
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+header.topbar {
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  padding: 0.6rem 1.5rem;
+  display: flex; align-items: baseline; gap: 1.5rem;
+  position: sticky; top: 0; z-index: 10;
+}
+header.topbar .brand { font-family: var(--serif); font-size: 1.15rem; font-weight: 600; color: var(--ink); }
+header.topbar nav { display: flex; gap: 1.1rem; flex: 1; }
+header.topbar nav a { color: var(--muted); font-size: 0.92rem; }
+header.topbar nav a.active, header.topbar nav a:hover { color: var(--accent); }
+
+main { max-width: 1180px; margin: 0 auto; padding: 1.6rem 1.5rem 5rem; }
+.lead { color: var(--muted); margin: 0 0 1.4rem; }
+
+.panel {
+  background: var(--panel); border: 1px solid var(--line);
+  border-radius: 6px; padding: 1.1rem 1.25rem; margin-bottom: 1.1rem;
+}
+/* the walkthrough on the overview: a numbered list that reads as prose
+   rather than a form, with room between the steps */
+.howto > summary { cursor: pointer; }
+.howto-steps { margin: 1rem 0 0.4rem; padding-left: 1.4rem; }
+.howto-steps > li { margin-bottom: 0.95rem; line-height: 1.5; }
+.howto-steps > li > strong { display: block; margin-bottom: 0.15rem; }
+.howto-steps ul { margin: 0.4rem 0 0; padding-left: 1.1rem; }
+.howto-steps ul li { margin-bottom: 0.35rem; }
+
+.grid { display: grid; gap: 1.1rem; }
+.grid.two { grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); }
+.grid.three { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+
+table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+th, td { text-align: left; padding: 0.42rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
+tbody tr:hover { background: #faf8f4; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+code, .mono, pre { font-family: var(--mono); font-size: 0.82rem; }
+pre.seq {
+  background: #f6f4ef; border: 1px solid var(--line); border-radius: 4px;
+  padding: 0.7rem 0.8rem; overflow-x: auto; white-space: pre-wrap;
+  word-break: break-all; line-height: 1.5; max-height: 16rem; overflow-y: auto;
+}
+
+label { display: block; font-size: 0.82rem; color: var(--muted); margin: 0.75rem 0 0.2rem; font-weight: 500; }
+input[type=text], input[type=password], input[type=number], input[type=date],
+select, textarea {
+  width: 100%; padding: 0.42rem 0.55rem; border: 1px solid var(--line);
+  border-radius: 4px; background: #fff; font: inherit; color: var(--ink);
+}
+textarea { resize: vertical; min-height: 5rem; }
+textarea.seq { font-family: var(--mono); font-size: 0.8rem; min-height: 8rem; }
+select[multiple] { min-height: 9rem; padding: 0.3rem; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+
+button, .btn {
+  display: inline-block; padding: 0.44rem 0.9rem; border-radius: 4px;
+  border: 1px solid var(--accent); background: var(--accent); color: #fff;
+  font: inherit; font-size: 0.88rem; cursor: pointer;
+}
+button:hover, .btn:hover { filter: brightness(1.08); text-decoration: none; }
+button.ghost, .btn.ghost { background: #fff; color: var(--accent); }
+.actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 1rem; align-items: center; }
+
+.pill {
+  display: inline-block; padding: 0.08rem 0.45rem; border-radius: 10px;
+  font-size: 0.74rem; font-weight: 600; letter-spacing: 0.02em;
+}
+.pill.ok { background: #e7f1e9; color: var(--ok); }
+.pill.warning { background: var(--warn-bg); color: var(--warn); }
+.pill.error { background: var(--err-bg); color: var(--err); }
+
+.note, .alert {
+  border-radius: 4px; padding: 0.6rem 0.8rem; font-size: 0.88rem; margin: 0.6rem 0;
+  border: 1px solid;
+}
+.note { background: var(--accent-soft); border-color: #cddcea; color: #27425c; }
+.alert.warn { background: var(--warn-bg); border-color: #e9d4a6; color: var(--warn); }
+.alert.err { background: var(--err-bg); border-color: #edc3bf; color: var(--err); }
+
+dl.props { display: grid; grid-template-columns: max-content 1fr; gap: 0.18rem 1rem; margin: 0; font-size: 0.88rem; }
+dl.props dt { color: var(--muted); }
+dl.props dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+/* A name clipped to one line, with the whole of it on hover. Design
+   names run to forty characters and more; left to wrap, one of them
+   doubles the height of every row around it. The width is a max rather
+   than a fixed size, so short names still let the table breathe. */
+td.clip {
+  max-width: 22ch;
+  /* a clipped cell never widens the row it is in */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+td.clip .hint { overflow: hidden; text-overflow: ellipsis; }
+td.small.clip { max-width: 14ch; }
+
+/* The things that have no business wrapping: an identifier split over
+   two lines reads as two identifiers, and "28.4 kDa" or "not sequenced"
+   broken in half makes every row in the table two lines tall for no
+   information gained. */
+td code, td.num, td .pill { white-space: nowrap; }
+@media (min-width: 1500px) { td.clip { max-width: 32ch; } }
+
+/* the role, in the top bar: visible without shouting */
+.pill.viewing {
+  background: var(--warn-bg, #fdf3d8);
+  color: var(--warn-fg, #7a5c10);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  text-decoration: none;
+}
+
+/* the counts on the overview, as one quiet line rather than three big
+   boxes: they are reference, not news */
+/* the worked examples on the vector form: a reference table, denser than
+   a data table and with the leader sequences allowed to wrap */
+.examples { margin: 0.6rem 0 0.9rem; }
+.examples > summary { cursor: pointer; }
+.examples-table { margin-top: 0.7rem; font-size: 0.84rem; }
+.examples-table td { vertical-align: top; }
+.examples-table td:first-child { white-space: nowrap; }
+.examples-table .small { line-height: 1.45; }
+
+.tally { color: var(--muted); font-size: 0.85rem; margin: -0.8rem 0 1.1rem; }
+
+.stat { text-align: center; }
+.stat .n { font-family: var(--serif); font-size: 2rem; line-height: 1; }
+.stat .l { color: var(--muted); font-size: 0.8rem; }
+
+.muted { color: var(--muted); }
+.small { font-size: 0.84rem; }
+.hint { color: var(--muted); font-size: 0.78rem; margin-top: 0.2rem; }
+
+/* The paper a construct was published in, at the top of its page. The
+   accent edge is there to carry it past the headline pills without
+   another heading, since on most constructs the box is absent. */
+.paper {
+  background: var(--accent-soft); border: 1px solid #cddcea;
+  border-left: 3px solid var(--accent); border-radius: 4px;
+  padding: 0.6rem 0.8rem; margin: 0 0 1.4rem;
+}
+.paper-tag {
+  display: block; font-size: 0.7rem; text-transform: uppercase;
+  letter-spacing: 0.06em; color: var(--accent); margin-bottom: 0.2rem;
+}
+.paper ul { margin: 0; padding-left: 1.1rem; }
+.paper li + li { margin-top: 0.3rem; }
+.paper ul:has(li:only-child) { list-style: none; padding-left: 0; }
+.filters { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: flex-end; }
+.filters > div { flex: 1; min-width: 130px; }
+.filters label { margin-top: 0; }
+
+.loginwrap { max-width: 330px; margin: 14vh auto; }
+
+.viewer-wrap { margin: 0.8rem 0 0.4rem; }
+.viewer {
+  position: relative; width: 100%; height: 440px;
+  border: 1px solid var(--line); border-radius: 4px;
+  background: #fff; overflow: hidden;
+  color: var(--muted); font-size: 0.85rem;
+}
+/* only while the placeholder text is showing: 3Dmol places its canvas
+   absolutely, and a flex context on the container displaces it */
+.viewer.loading { display: flex; align-items: center; justify-content: center; }
+.viewer canvas { border-radius: 4px; }
+.viewer-controls {
+  display: flex; gap: 0.4rem; align-items: center;
+  flex-wrap: wrap; margin-top: 0.45rem;
+}
+.viewer-controls button { padding: 0.22rem 0.6rem; font-size: 0.8rem; }
+.btn.small, button.small { padding: 0.2rem 0.55rem; font-size: 0.78rem; }
+h4.small { font-size: 0.85rem; margin: 0.9rem 0 0.3rem; color: var(--muted);
+           font-family: var(--serif); }
+@media (max-width: 640px) { .viewer { height: 320px; } }
+
+.viewer-controls button.active {
+  background: var(--accent); color: #fff; border-color: var(--accent);
+}
+
+header.topbar nav.secondary { flex: 0; gap: 0.9rem; }
+header.topbar nav a { white-space: nowrap; }
+header.topbar nav.secondary a { font-size: 0.85rem; }
+header.topbar nav a.nav-action { color: var(--accent); font-weight: 600; }
+
+.choice { display: grid; gap: 1rem; margin-bottom: 1.4rem;
+          grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); }
+.choice-card {
+  background: var(--panel); border: 1px solid var(--line);
+  border-radius: 6px; padding: 0.9rem 1.1rem;
+}
+.choice-card.current { border-color: var(--accent); background: var(--accent-soft); }
+.choice-card h3 { margin: 0 0 0.3rem; font-size: 1rem; }
+.choice-card p { margin: 0 0 0.7rem; color: var(--muted); }
+
+/* The sequence fold-outs are the thing people come to a construct page for,
+   so they read as buttons rather than as a line of small grey text. */
+details.seqfold { margin: 0.35rem 0; }
+details.seqfold > summary {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  padding: 0.34rem 0.7rem; border: 1px solid var(--accent);
+  border-radius: 4px; background: #fff; color: var(--accent);
+  font-size: 0.86rem; font-weight: 500; cursor: pointer;
+  list-style: none; user-select: none;
+}
+details.seqfold > summary::-webkit-details-marker { display: none; }
+details.seqfold > summary::before { content: "▸"; font-size: 0.8em; }
+details.seqfold[open] > summary::before { content: "▾"; }
+details.seqfold > summary:hover { background: var(--accent-soft); }
+details.seqfold[open] > summary { background: var(--accent); color: #fff; }
+details.seqfold > pre.seq { margin-top: 0.5rem; }
+
+/* Verification badges. Four states, kept visually distinct, because the
+   difference between "confirmed" and "partly covered" is the whole point. */
+.pill.verify-confirmed { background: #e4f1e7; color: #2f6b43; }
+.pill.verify-confirmed_elsewhere { background: #eaf0f6; color: #38597a; }
+.pill.verify-partial { background: #fdf4e3; color: #8a5a12; }
+/* Between confirmed and mismatch, and it has to read as neither: the
+   protein is right, the DNA is not what was designed. Orange, clearly
+   apart from the pale cream of "partly covered" and the pink of a real
+   mismatch. */
+.pill.verify-silent { background: #fbe3c8; color: #8a4a0f; }
+.pill.verify-mismatch { background: #fbeceb; color: #96342b; }
+.pill.verify-not_sequenced { background: #f0eeea; color: #6a675f; }
+.pill.verify-failed { background: #fbeceb; color: #96342b; }
+
+h1 .pill { font-size: 0.68rem; vertical-align: middle; margin-left: 0.3rem; }
+/* The project, in the construct's own title line: a construct is always
+   looked at as part of a campaign, and this is the way back to it. */
+/* Tabs for a plasmid that carries two proteins. */
+.cassette-tabs {
+  display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;
+  margin: 0 0 1.1rem; padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+.cassette-tabs > span { margin-right: 0.2rem; }
+.cassette-tab {
+  background: var(--panel); border: 1px solid var(--line);
+  border-radius: 999px; padding: 0.3rem 0.8rem; cursor: pointer;
+  font: inherit; font-size: 0.86rem; color: var(--ink);
+  display: inline-flex; gap: 0.4rem; align-items: baseline;
+}
+.cassette-tab:hover { border-color: var(--accent); }
+.cassette-tab.active {
+  background: var(--accent); border-color: var(--accent); color: #fff;
+}
+.cassette-tab.active .muted { color: rgba(255, 255, 255, 0.75); }
+
+/* The batch preview: a row that needs looking at before it is entered. */
+table.batch tr.row-warn { background: #fdf8ef; }
+table.batch td { vertical-align: top; }
+.warn-text { color: #8a5a12; }
+
+/* A file field doubles as a drop target. The input itself is left alone
+   and visible: dropping is an alternative to clicking, not a replacement. */
+.dropzone {
+  border: 1px dashed var(--line); border-radius: 4px;
+  padding: 0.5rem 0.6rem 0.4rem; background: #fcfbf9;
+  transition: border-color 0.12s, background 0.12s;
+}
+.dropzone input[type="file"] { margin: 0; }
+.dropzone.over {
+  border-color: var(--accent); border-style: solid;
+  background: #eef3f8;
+}
+.dropzone.filled { border-color: #b9c6b4; background: #f7faf6; }
+.dropzone-note {
+  font-size: 0.74rem; color: var(--muted); margin-top: 0.3rem;
+  word-break: break-word;
+}
+.dropzone-note.err { color: var(--err); }
+
+/* designed or native: a standing property of the protein, not a status,
+   so it is drawn quietly rather than in a traffic-light colour */
+.pill.origin-designed { background: #ece6f5; color: #4a3a6b; }
+.pill.origin-native { background: #e8efe6; color: #3c5436; }
+h1 a.crumb { color: var(--muted); font-weight: 500; }
+h1 a.crumb:hover { color: var(--accent); }
+h1 .crumb-sep { color: var(--line); margin: 0 0.35rem; font-weight: 400; }
+p.verdict { margin: 0 0 0.4rem; }
+p.verdict .pill { font-size: 0.82rem; padding: 0.16rem 0.6rem; }
+/* The interactive Sanger viewer. One canvas per read; the readout under it
+   is updated as the pointer moves, which keeps the hover text out of the
+   drawing and selectable. */
+.trace-view {
+  position: relative; width: 100%; margin: 0.5rem 0 0.2rem;
+  border: 1px solid var(--line); border-radius: 4px; background: #fff;
+  min-height: 60px;
+}
+.trace-view canvas {
+  display: block; width: 100%; border-radius: 4px 4px 0 0;
+  outline: none; touch-action: none;
+}
+.trace-view canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.trace-readout {
+  border-top: 1px solid var(--line); padding: 0.28rem 0.5rem;
+  font-family: var(--mono); font-size: 0.74rem; color: var(--muted);
+  background: #fcfbf9; border-radius: 0 0 4px 4px;
+  min-height: 1.5rem; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis;
+}
+.trace-readout.err { color: var(--err); }
+.trace-controls {
+  display: flex; gap: 0.35rem; flex-wrap: wrap; margin-top: 0.5rem;
+}
+@media (max-width: 640px) { .trace-readout { white-space: normal; } }
+ul.diffs { margin: 0.3rem 0 0.4rem 1.1rem; padding: 0; }
+ul.diffs li { margin-bottom: 0.2rem; }
+ul.diffs .btn { margin-left: 0.3rem; padding: 0.05rem 0.4rem; font-size: 0.72rem; }
+label.check { display: flex; gap: 0.5rem; align-items: flex-start;
+              margin: 0.3rem 0; font-size: 0.88rem; color: var(--ink); }
+label.check input { margin-top: 0.22rem; }
+label.check .hint { display: block; margin-top: 0.05rem; }
+fieldset.cleavage { border: 1px solid var(--line); border-radius: 4px;
+                    padding: 0.6rem 0.8rem; margin: 0.8rem 0; }
+fieldset.cleavage legend { color: var(--muted); padding: 0 0.3rem; }
+
+/* A printed alignment is a grid: the match line only means anything if
+   its characters sit under the residues they describe. pre.seq wraps and
+   breaks words, which is right for a sequence and ruinous here, so this
+   turns both off and lets the block scroll sideways instead. */
+pre.seq.alignment {
+  white-space: pre; word-break: normal; max-height: none;
+  line-height: 1.35; font-size: 0.78rem;
+}
+/* The exact match in a similarity search, when there is one: it answers
+   a different question from the rest of the table and should not have to
+   be picked out of it by reading the identity column. */
+tbody tr.exact { background: var(--accent-soft); }
+tbody tr.exact:hover { background: var(--accent-soft); }
+
+/* One difference in a read's list. A synonymous change gets the same
+   orange as the verdict badge, so the two agree at a glance and a list
+   of five differences does not need reading to see that none of them
+   matters. */
+ul.diffs li.silent {
+  background: #fdf1e3;
+  border-left: 3px solid #d98c3f;
+  padding: 0.2rem 0.5rem;
+  margin: 0.15rem 0;
+  border-radius: 3px;
+}
+
+/* A gap called next to poor base calls. Marked, not condemned: a dashed
+   edge rather than the solid orange of a silent change, because the
+   difference here is that nobody yet knows whether it is real. */
+ul.diffs li.unsure {
+  background: #faf4ea;
+  border-left: 3px dashed #b08a4a;
+  padding: 0.2rem 0.5rem;
+  margin: 0.15rem 0;
+  border-radius: 3px;
+}

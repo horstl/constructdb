@@ -1,0 +1,20 @@
+seqviz 3.10.26 (MIT), from https://www.npmjs.com/package/seqviz
+https://github.com/Lattice-Automation/seqviz
+
+One change from the published bundle: the webfont loader's stylesheet
+URL, https://fonts.googleapis.com/css, is replaced with an inert
+data: URL (data:text/css,/*font-loading-disabled*/). The viewer otherwise fetches a font from Google on every
+map, which a server without outbound access cannot do, and the page
+waits for that request to time out. With the change the viewer uses a
+monospace font already on the machine.
+
+The full licence is in THIRD-PARTY.md at the top of this repository;
+seqviz.min.js.LICENSE.txt beside this file is the notice the bundle's
+own header points at, and covers the libraries built into it.
+
+To re-vendor after an upgrade:
+    npm pack seqviz
+    tar xzf seqviz-*.tgz
+    cp package/dist/seqviz.min.js app/static/
+    cp package/dist/seqviz.min.js.LICENSE.txt app/static/
+then reapply the replacement above, and update THIRD-PARTY.md.

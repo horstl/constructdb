@@ -1,0 +1,25 @@
+fastapi>=0.110
+uvicorn[standard]>=0.27
+sqlalchemy>=2.0
+biopython>=1.83
+jinja2>=3.1
+python-multipart>=0.0.9
+itsdangerous>=2.1
+openpyxl>=3.1
+
+# Predicts pKa values and a folded-state pI from an uploaded structure.
+# Optional: without it, structure upload and the viewer still work and the
+# PROPKA checkbox is simply disabled.
+propka>=3.5
+
+# Sanger verification: edlib places a read on the plasmid. Biopython reads
+# the .ab1 files, and the chromatogram is drawn in the browser, so there is
+# no plotting library on the server.
+edlib>=1.3
+
+# Only needed to run the tests: Starlette's TestClient drives the
+# application in-process through it, and refuses to import without it.
+# Nothing the running service does touches this. Older Starlette
+# releases want the package named `httpx` instead; if the import error
+# names that one, install that one.
+httpx2>=2.0

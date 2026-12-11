@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Trash — {{ site_name }}{% endblock %}
+{% block content %}
+<h1>Trash</h1>
+<p class="lead">Deleted constructs stay here and can be restored. Nothing is
+removed until the purge job runs, and it only removes entries older than
+{{ retention_days }} days ({{ (retention_days / 30.0) | round(0) | int }} months).</p>
+
+<div class="panel">
+  {% if constructs %}
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th><th>Name</th><th>Vector</th><th>Deleted</th>
+        <th>By</th><th>Reason</th><th class="num">Days left</th><th></th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for c in constructs %}
+      {% set left = c.days_until_purge(retention_days) %}
+      <tr>
+        <td><a href="{{ base }}/trash/{{ c.identifier }}"><code>{{ c.identifier }}</code></a></td>
+        <td>{{ c.name }}</td>
+        <td class="small">{{ c.vector_label }}</td>
+        <td class="small">{{ c.deleted_at.strftime('%Y-%m-%d') if c.deleted_at }}</td>
+        <td class="small">{{ c.deleted_by or '—' }}</td>
+        <td class="small">{{ c.delete_reason or '—' }}</td>
+        <td class="num">
+          {% if left == 0 %}<span class="pill warning">due</span>
+          {% else %}{{ left }}{% endif %}
+        </td>
+        <td style="width:1%">
+          <form method="post" action="{{ base }}/trash/{{ c.identifier }}/restore">
+            <button type="submit" class="ghost small">Restore</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">The trash is empty.</p>
+  {% endif %}
+</div>
+
+{% if constructs %}
+<div class="note small">
+  An identifier is never reused, whether a construct is restored or purged:
+  the project counter only ever counts up. A tube labelled PET-0007 can
+  therefore never come to mean a different construct.
+</div>
+{% endif %}
+{% endblock %}

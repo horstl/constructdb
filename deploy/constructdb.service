@@ -1,0 +1,42 @@
+[Unit]
+Description=ConstructDB
+After=network.target
+
+[Service]
+Type=simple
+User=constructdb
+Group=constructdb
+WorkingDirectory=/opt/constructdb
+
+Environment="CONSTRUCTDB_DATA=/var/lib/constructdb"
+Environment="CONSTRUCTDB_SITE_NAME=ConstructDB"
+# Put the secrets in a file readable only by this user rather than here,
+# because unit files are world readable.
+EnvironmentFile=/etc/constructdb/constructdb.env
+
+ExecStart=/opt/constructdb/.venv/bin/uvicorn app.main:app \
+    --host 127.0.0.1 --port 8077 --workers 1 --proxy-headers \
+    --forwarded-allow-ips 127.0.0.1
+
+# If the app is served under a path rather than its own hostname, for
+# example https://host/constructdb/, append --root-path /constructdb to
+# the line above. It must match the ProxyPass prefix in the Apache
+# config exactly; the app cannot discover the prefix by itself, and a
+# mismatch renders every page with broken links.
+
+Restart=on-failure
+RestartSec=5
+
+# Bound to the loopback interface only: the reverse proxy is the single way
+# in, which is what makes the IP restriction there effective.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/constructdb
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

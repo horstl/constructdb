@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Constructs</h1>
+
+<div class="panel">
+  <form method="get" action="{{ base }}/constructs" class="filters">
+    <div>
+      <label for="q">Search</label>
+      <input type="text" id="q" name="q" value="{{ q }}" placeholder="identifier, name, comment, protein, box">
+    </div>
+    <div>
+      <label for="project">Project</label>
+      <select id="project" name="project">
+        <option value="">all</option>
+        {% for p in projects %}<option value="{{ p.code }}" {% if p.code == sel_project %}selected{% endif %}>{{ p.code }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="vector">Vector</label>
+      <select id="vector" name="vector">
+        <option value="">all</option>
+        {% for v in vectors %}<option value="{{ v.name }}" {% if v.name == sel_vector %}selected{% endif %}>{{ v.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="status">Status</label>
+      <select id="status" name="status">
+        <option value="">all</option>
+        {% for s in ['ok', 'warning', 'error'] %}<option value="{{ s }}" {% if s == sel_status %}selected{% endif %}>{{ s }}</option>{% endfor %}
+      </select>
+    </div>
+    {% if people %}
+    <div>
+      <label for="person">Person</label>
+      <select id="person" name="person">
+        <option value="">all</option>
+        {% for person in people %}
+        <option value="{{ person.id }}" {% if sel_person == person.id | string %}selected{% endif %}>{{ person.full_name }}{% if not person.here %} (left){% endif %}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% endif %}
+    <div style="flex:0"><button type="submit">Filter</button></div>
+  </form>
+  {# The search box above matches text, so it finds a protein sequence
+     only if it is pasted exactly. Looking for the variants — the point
+     mutant, the renamed design — is a different question and has its
+     own page. #}
+  <p class="hint">Searching text, including a protein sequence pasted
+  whole. To find proteins that merely <em>resemble</em> one, use the
+  <a href="{{ base }}/similar">sequence similarity search</a>: local
+  alignment against every protein here, ranked by identity.</p>
+</div>
+
+{% if who %}
+<p class="lead">Constructs {{ who.full_name }} entered, and everything in
+the {{ who.projects | length }} project(s)
+{%- for p in who.projects %} <a href="{{ base }}/projects/{{ p.code }}">{{ p.code }}</a>{% if not loop.last %},{% endif %}{% endfor %}
+she or he is listed on. <a href="{{ base }}/people/{{ who.id }}">Their page</a>
+shows the projects on their own.</p>
+{% endif %}
+
+<div class="panel">
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th><th>Name</th><th>Protein</th><th>Vector</th>
+        <th class="num">Mature</th>
+        <th class="num">MW</th><th class="num">pI</th>
+        <th>Box</th><th>Person</th><th>Verified</th><th>Same protein</th><th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for c in constructs %}
+      {% set m = c.properties.get('mature', {}) %}
+      <tr>
+        <td><a href="{{ base }}/constructs/{{ c.identifier }}"><code>{{ c.identifier }}</code></a></td>
+        {# clipped to one line with the full name on hover: a design name
+           like rank01_PETase_motif_0007_50_model_10_0075_state0 otherwise
+           wraps and every row in the table doubles in height #}
+        <td class="clip" title="{{ c.name }}">{{ c.name }}</td>
+        <td>{% if c.origin_label %}<span class="pill origin-{{ c.protein_origin }}">{{ c.origin_label }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td class="small">{{ c.vector_label }}</td>
+        <td class="num">{{ m.get('length', '—') }}</td>
+        <td class="num">{{ '%.1f' % (m.get('mw') / 1000) ~ ' kDa' if m.get('mw') else '—' }}</td>
+        <td class="num">{{ m.get('pi', {}).get('IPC2_protein', '—') }}</td>
+        <td class="small clip">
+          {%- if c.box_ref %}<a href="{{ base }}/boxes/{{ c.box_ref.id }}"
+            title="{{ c.box_ref.location }}">{{ c.box_ref.name }}</a>
+          {%- elif c.box %}{{ c.box }}
+          {%- else %}<span class="muted">—</span>{% endif %}
+        </td>
+        <td class="small clip">
+          {%- if c.person %}<a href="{{ base }}/people/{{ c.person.id }}">{{ c.person.full_name }}</a>
+          {%- elif c.created_by %}{{ c.created_by }}
+          {%- else %}<span class="muted">—</span>{% endif %}
+        </td>
+        <td><span class="pill verify-{{ c.verification_state }}">{{ c.verification_label }}</span></td>
+        <td class="small clip">
+          {#- a long list of siblings is the other thing that doubles a
+              row's height; the construct's own page lists them all -#}
+          {%- for s in c.siblings[:2] %}<a href="{{ base }}/constructs/{{ s.identifier }}">{{ s.identifier }}</a>{% if not loop.last %}, {% endif %}{% else %}<span class="muted">—</span>{% endfor -%}
+          {%- if c.siblings | length > 2 %} <a href="{{ base }}/constructs/{{ c.identifier }}" title="{{ c.siblings | map(attribute='identifier') | join(', ') }}">+{{ c.siblings | length - 2 }}</a>{% endif -%}
+        </td>
+        <td><span class="pill {{ c.status }}">{{ c.status }}</span></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="12" class="muted">Nothing matches. <a href="{{ base }}/constructs/new">Add a construct</a>.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="small muted">{{ constructs | length }} construct(s). pI shown for the IPC2 set; the construct page lists all of them.</p>
+{% endblock %}

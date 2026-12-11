@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Overview</h1>
+<p class="lead">Constructs, the vectors they live in, and the proteins they encode.</p>
+
+{# The counts are a footnote, not the headline: they are the same three
+   numbers every day and nobody comes to the page to read them. One line,
+   above the thing that is actually worth the space. #}
+<p class="tally">{{ n_constructs }} construct{{ '' if n_constructs == 1 else 's' }}
+  · {{ n_designs }} distinct protein{{ '' if n_designs == 1 else 's' }}
+  · {{ n_vectors }} vector{{ '' if n_vectors == 1 else 's' }}
+  {%- if n_people %} · {{ n_people }} <a href="{{ base }}/people">{{ 'person' if n_people == 1 else 'people' }}</a>{% endif %}
+  {%- if n_trashed %} · {{ n_trashed }} <a href="{{ base }}/trash">in trash</a>{% endif %}</p>
+
+{# Folded by default: for anyone who uses the database daily it is the
+   same list every time, and the page below it is what they came for. One
+   click opens it. #}
+<details class="panel howto">
+  <summary><strong>How to use this</strong><span class="muted small"> —
+    the order of operations</span></summary>
+
+  <ol class="howto-steps">
+    <li>
+      <strong>Put yourself in the people list.</strong>
+      <a href="{{ base }}/people">People</a>, top right: full name,
+      position, the year you started. Everyone shares one password, so
+      this is the only thing that says whose construct is whose. It also
+      becomes the filter on the constructs list.
+      {% if n_people %}<span class="muted small">{{ n_people }} entered.</span>{% endif %}
+    </li>
+    <li>
+      <strong>Make a project.</strong>
+      <a href="{{ base }}/projects">Projects</a>. A project is a campaign
+      and a code: <code>PET</code> gives <code>PET-0001</code>,
+      <code>PET-0002</code> and so on, allocated in order and never
+      reused. Several people can own one.
+      {% if projects %}<span class="muted small">{{ projects | length }} so far.</span>{% endif %}
+    </li>
+    <li>
+      <strong>Say where the tubes will go.</strong>
+      <a href="{{ base }}/boxes">Boxes</a>. A box is a name and where it
+      stands — "freezer A, room BC 102.103". Entering it once means every
+      construct can point at it instead of spelling it out, and that
+      "what is in box 3" has an answer.
+      {% if n_boxes %}<span class="muted small">{{ n_boxes }} listed.</span>{% endif %}
+    </li>
+    <li>
+      <strong>Register the vector once.</strong>
+      <a href="{{ base }}/vectors">Vectors</a>. Paste the backbone or
+      upload its GenBank file, say whether it is Golden Gate or Gibson,
+      and mark where the cassette goes and which tags get cleaved off.
+      Everything built in it afterwards is translated and processed from
+      that one definition, so it is worth getting right.
+      {% if n_real_vectors %}<span class="muted small">{{ n_real_vectors }} registered.</span>{% endif %}
+    </li>
+    <li>
+      <strong>Enter the constructs.</strong>
+      <ul>
+        <li><a href="{{ base }}/constructs/new">One at a time</a> — paste
+          the ordered insert, pick the project and the vector. It is
+          assembled, translated and processed on the spot; pick several
+          vectors to put the same gene into each of them.</li>
+        <li><a href="{{ base }}/constructs/batch">A whole order at
+          once</a> — the file the synthesis company sent: GenScript
+          .txt, Twist .csv or .xlsx, or plain FASTA. Everything in it
+          goes into the same project and the same vector, and you see
+          the list and whether each one assembles before anything is
+          written.</li>
+        <li><a href="{{ base }}/constructs/upload">A finished plasmid</a>
+          — a GenBank file of something already made or bought, rather
+          than something assembled here. Name its backbone if it is one
+          of the registered vectors.</li>
+      </ul>
+    </li>
+    <li>
+      <strong>Then hang the evidence on the construct.</strong>
+      Each construct page takes files by drag and drop:
+      <ul>
+        <li><strong>Sequencing</strong> — the <code>.ab1</code> from the
+          Sanger run. It is trimmed, aligned against the expected
+          plasmid, and the verdict and the chromatogram appear on the
+          page. {% if n_reads %}<span class="muted small">{{ n_reads }}
+          read(s) so far.</span>{% endif %}</li>
+        <li><strong>Structures</strong> — a <code>.pdb</code> or
+          <code>.cif</code>, predicted or solved. The sequence in the
+          file is checked against what the plasmid encodes, and the
+          viewer will show the differences, the aggregation-prone
+          patches and the pKa values.
+          {% if n_structures %}<span class="muted small">{{ n_structures }}
+          model(s) so far.</span>{% endif %}</li>
+        <li><strong>Expression</strong> — host, yield and how it went,
+          recorded per attempt, including the ones that failed.</li>
+      </ul>
+    </li>
+  </ol>
+
+  <p class="small muted">Everything is reversible: deleting a construct
+  moves it to the <a href="{{ base }}/trash">trash</a> with a reason, and
+  a corrected sequence keeps the old one in the change history.
+  <a href="{{ base }}/export.xlsx">Export</a> gives the whole database as
+  a spreadsheet.</p>
+</details>
+
+{% if problems %}
+<h2>Needs attention</h2>
+<div class="panel">
+  <table>
+    <thead><tr><th>ID</th><th>Name</th><th>Vector</th><th>Problem</th></tr></thead>
+    <tbody>
+    {% for c in problems %}
+      <tr>
+        <td><a href="{{ base }}/constructs/{{ c.identifier }}"><code>{{ c.identifier }}</code></a>
+            <span class="pill {{ c.status }}">{{ c.status }}</span></td>
+        <td>{{ c.name }}</td>
+        <td class="small">{{ c.vector_label }}</td>
+        <td class="small">{{ c.messages | join(' ') | truncate(140) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<h2>Projects</h2>
+<div class="panel">
+  {% if projects %}
+  <table>
+    <thead><tr><th>Code</th><th>Name</th><th>Worked on by</th><th class="num">Constructs</th><th class="num">Next ID</th></tr></thead>
+    <tbody>
+    {% for p in projects %}
+      <tr>
+        <td><a href="{{ base }}/projects/{{ p.code }}"><code>{{ p.code }}</code></a></td>
+        <td><a href="{{ base }}/projects/{{ p.code }}">{{ p.name }}</a></td>
+        <td class="small">
+          {#- the linked people where there are any, and whatever was
+              typed before the people list existed where there are not -#}
+          {%- for o in p.owners %}<a href="{{ base }}/people/{{ o.id }}">{{ o.full_name }}</a>{% if not loop.last %}, {% endif %}
+          {%- else %}{{ p.owner or '—' }}{% endfor -%}
+        </td>
+        <td class="num">{{ counts.get(p.id, 0) }}</td>
+        <td class="num mono muted">{{ p.code }}-{{ '%04d' % (p.counter + 1) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">No projects yet. <a href="{{ base }}/projects">Create one</a> to start allocating identifiers.</p>
+  {% endif %}
+</div>
+
+{% if recent %}
+<h2>Recently added</h2>
+<div class="panel">
+  <table>
+    <thead><tr><th>ID</th><th>Name</th><th>Vector</th><th class="num">Mature (aa)</th><th>Also in</th></tr></thead>
+    <tbody>
+    {% for c in recent %}
+      <tr>
+        <td><a href="{{ base }}/constructs/{{ c.identifier }}"><code>{{ c.identifier }}</code></a></td>
+        <td>{{ c.name }}</td>
+        <td class="small">{{ c.vector_label }}</td>
+        <td class="num">{{ c.mature_protein | length or '—' }}</td>
+        <td class="small">
+          {%- for s in c.siblings %}<a href="{{ base }}/constructs/{{ s.identifier }}">{{ s.identifier }}</a>{% if not loop.last %}, {% endif %}{% else %}<span class="muted">—</span>{% endfor -%}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

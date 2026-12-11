@@ -1,0 +1,18 @@
+{# Cleavage steps as checkboxes.
+   Expects `presets` (global) and optionally `checked`, a set of keys, and
+   `field`, the form field name (so a vector's second site can have its
+   own recipe).
+   Applied in the order listed, which is the order they happen in: signal
+   processing first, tag removal after. #}
+<fieldset class="cleavage">
+  <legend class="small">Cleavage after expression</legend>
+  {% for entry in presets %}
+  <label class="check">
+    <input type="checkbox" name="{{ field | default('cleavage') }}" value="{{ entry.key }}"
+           {% if checked and entry.key in checked %}checked{% endif %}>
+    <span>{{ entry.label }}<span class="hint">{{ entry.hint }}</span></span>
+  </label>
+  {% endfor %}
+  <div class="hint">Tick nothing if the protein is expressed without a
+  cleavable tag. The mature protein is then the same as the translated one.</div>
+</fieldset>

@@ -1,0 +1,113 @@
+{# Worked examples for the vector form.
+
+   The checkboxes cover the common proteases, but neither they nor the
+   JSON field say what a whole vector entry looks like, and that is the
+   part that stops you: the recipe is easy once you can see one. Each
+   example fills the JSON box it sits next to, so it can be edited rather
+   than typed from nothing. `field` is the textarea's name. #}
+<details class="examples">
+  <summary class="small muted"><strong>Worked examples</strong> — what a
+    real vector looks like entered</summary>
+
+  <p class="hint">Start with the anchors, which matter more than the
+  recipe: <strong>upload the vector's GenBank file and press “Read
+  anchors from the file”</strong>, and the start and end of the cassette
+  are taken from its own annotation. Failing that, paste the first 25–30
+  bases from the cassette's ATG into the start anchor, and the first ~25
+  bases after its stop codon into the end anchor. The anchor must occur
+  exactly once in the plasmid.</p>
+
+  <table class="examples-table">
+    <thead><tr><th>Vector</th><th>What the leader is</th>
+      <th>Recipe</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><strong>pET-28a(+)</strong><br><span class="muted small">His–thrombin</span></td>
+        <td class="small">MGSSHHHHHHSSGLVPR↓GSHM… — the His tag comes off
+          with thrombin, leaving GSHM on the protein.</td>
+        <td><button type="button" class="ghost small" data-recipe="{{ field }}"
+            data-json='[{"name": "Thrombin", "motif": "LVPR", "cut_after": 4, "terminus": "N", "required": true}]'
+            >use this</button>
+          <span class="muted small">or tick <em>Thrombin</em></span></td>
+      </tr>
+      <tr>
+        <td><strong>pET-29a(+)</strong><br><span class="muted small">S·Tag–thrombin</span></td>
+        <td class="small">MKETAAAKFERQHMDSPDLGTLVPR↓GS… — the same thrombin
+          site after the S·Tag. The C-terminal His·Tag, if your insert
+          reads through into it, stays on: nothing cleaves it.</td>
+        <td><button type="button" class="ghost small" data-recipe="{{ field }}"
+            data-json='[{"name": "Thrombin", "motif": "LVPR", "cut_after": 4, "terminus": "N", "required": true}]'
+            >use this</button></td>
+      </tr>
+      <tr>
+        <td><strong>His–TEV</strong><br><span class="muted small">the usual in-house layout</span></td>
+        <td class="small">MGSSHHHHHHENLYFQ↓G… — TEV cuts after the Q and
+          the G stays on the protein.</td>
+        <td><button type="button" class="ghost small" data-recipe="{{ field }}"
+            data-json='[{"name": "TEV", "motif": "ENLY[FY]Q", "cut_after": 6, "terminus": "N", "required": true}]'
+            >use this</button></td>
+      </tr>
+      <tr>
+        <td><strong>His–SUMO</strong><br><span class="muted small">Ulp1, no scar</span></td>
+        <td class="small">…the SUMO domain ends GG↓ and the protein starts
+          immediately after. <code>"occurrence": "last"</code> because SUMO
+          has more than one GG in it.</td>
+        <td><button type="button" class="ghost small" data-recipe="{{ field }}"
+            data-json='[{"name": "SUMO protease", "motif": "GG", "cut_after": 2, "terminus": "N", "required": true, "occurrence": "last"}]'
+            >use this</button></td>
+      </tr>
+      <tr>
+        <td><strong>C-terminal His, TEV before it</strong></td>
+        <td class="small">…protein–ENLYFQ–GSHHHHHH. <code>"terminus": "C"</code>
+          keeps what is <em>upstream</em> of the cut and throws the tag away.</td>
+        <td><button type="button" class="ghost small" data-recipe="{{ field }}"
+            data-json='[{"name": "TEV", "motif": "ENLY[FY]Q", "cut_after": 6, "terminus": "C", "required": true}]'
+            >use this</button></td>
+      </tr>
+      <tr>
+        <td><strong>pPICZαA</strong><br><span class="muted small">secreted, Pichia</span></td>
+        <td class="small">The α-factor pro-region ends KR↓, then Kex2 cuts,
+          then Ste13 trims the EAEA spacer — often incompletely, which is
+          why that step is <code>"required": false</code>.</td>
+        <td><button type="button" class="ghost small" data-recipe="{{ field }}"
+            data-json='[{"name": "Kex2", "motif": "KR", "cut_after": 2, "terminus": "N", "required": true}, {"name": "Ste13", "motif": "^(EA)+", "cut_after": "end", "terminus": "N", "required": false}]'
+            >use this</button></td>
+      </tr>
+      <tr>
+        <td><strong>No tag at all</strong></td>
+        <td class="small">An ATG straight into the gene. Leave the recipe
+          empty — the translated protein is the mature protein, bar the
+          initiator methionine, which the host removes by itself when the
+          second residue is small.</td>
+        <td><button type="button" class="ghost small" data-recipe="{{ field }}"
+            data-json='[]'>use this</button></td>
+      </tr>
+    </tbody>
+  </table>
+
+  {# For anyone who would rather describe their vector than look up a
+     motif. The skill is the same knowledge as this table, written for
+     Claude to act on rather than for a person to read. #}
+  <p class="hint"><strong>Or have Claude write it.</strong>
+  <a href="{{ base }}/vectors/recipe-skill.zip">Download the recipe
+  skill</a> and add it to your Claude account under Settings → Skills;
+  then tell Claude which vector you are registering, paste the leader
+  sequence or its GenBank file, and it returns the JSON for this box. It
+  also says what the mature protein will start with, which is the part
+  worth checking. The instructions are
+  <a href="{{ base }}/vectors/recipe-skill.md">readable on their own</a>
+  if you would rather paste them into a chat.</p>
+
+  <p class="hint"><strong>The fields.</strong>
+  <code>motif</code> is a regular expression over the protein sequence, so
+  <code>ENLY[FY]Q</code> matches both TEV variants and <code>^(EA)+</code>
+  anchors to the N-terminus.
+  <code>cut_after</code> is how many residues of the match stay on the
+  upstream piece, or <code>"end"</code> for the whole match.
+  <code>terminus</code> is <code>"N"</code> to keep what is downstream of
+  the cut, <code>"C"</code> to keep what is upstream.
+  <code>required</code> false lets the step be skipped quietly when the
+  site is absent instead of failing the construct.
+  <code>occurrence</code> is <code>"first"</code> or <code>"last"</code>
+  when the motif appears more than once.</p>
+</details>

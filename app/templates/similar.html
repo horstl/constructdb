@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}Similar proteins — {{ site_name }}{% endblock %}
+{% block content %}
+
+<h1>Find similar proteins</h1>
+<p class="lead">Smith-Waterman with BLOSUM62 against the mature protein
+of every construct here. “Same protein as” on a construct is an exact
+match and answers whether something <em>is</em> the same; this answers
+what is <em>like</em> it — the point mutant from two years ago, the
+variant in another project, the design that was renamed.</p>
+
+{% if source %}
+<p>Starting from <a href="{{ base }}/constructs/{{ source.identifier }}"><code>{{ source.identifier }}</code></a>
+  {{ source.name }}, {{ source.mature_protein | length }} aa. It is left
+  out of its own results.</p>
+{% endif %}
+
+<div class="panel">
+  <form method="get" action="{{ base }}/similar">
+    <label for="q">Protein sequence</label>
+    <textarea id="q" name="q" class="seq" rows="5"
+              placeholder="paste a protein sequence — FASTA headers, numbers and line breaks are ignored">{{ q }}</textarea>
+    <div class="hint">{% if clean_length %}{{ clean_length }} residues.
+      {% endif %}Amino acids, not DNA.</div>
+    <div class="actions">
+      <button type="submit">Search</button>
+      {% if source %}<input type="hidden" name="source" value="{{ source.identifier }}">{% endif %}
+    </div>
+  </form>
+</div>
+
+{% if warning %}<div class="alert warn">{{ warning }}</div>{% endif %}
+
+{% if q and not warning %}
+<h2>{{ hits | length }} match{{ '' if hits | length == 1 else 'es' }}</h2>
+<div class="panel">
+  {% if hits %}
+  <table>
+    <thead><tr>
+      <th>Construct</th><th>Protein</th><th>Project</th>
+      <th class="num">Identity</th><th class="num">Similar</th>
+      <th class="num">Coverage</th><th class="num">Aligned</th>
+      <th class="num">Score</th><th class="num">E</th><th></th>
+    </tr></thead>
+    <tbody>
+    {% for hit in hits %}
+      <tr{% if hit.exact %} class="exact"{% endif %}>
+        <td><a href="{{ base }}/constructs/{{ hit.extra.identifier }}"><code>{{ hit.extra.identifier }}</code></a></td>
+        <td class="clip" title="{{ hit.label }}">{{ hit.label }}</td>
+        <td class="small">{{ hit.extra.project }}</td>
+        <td class="num">{% if hit.exact %}<strong>identical</strong>{% else %}{{ '%.1f' % hit.identity }}%{% endif %}</td>
+        <td class="num">{{ '%.1f' % hit.similarity }}%</td>
+        <td class="num">{{ '%.0f' % hit.coverage }}%</td>
+        <td class="num">{{ hit.aligned }} aa{% if hit.gaps %}, {{ hit.gaps }} gap{{ '' if hit.gaps == 1 else 's' }}{% endif %}</td>
+        <td class="num">{{ '%.0f' % hit.score }}</td>
+        <td class="num small">{{ hit.evalue_text }}</td>
+        <td class="num">
+          {%- if not hit.exact %}
+          <a class="btn ghost small" href="{{ base }}/similar?q={{ q | urlencode }}{% if source %}&amp;source={{ source.identifier }}{% endif %}&amp;against={{ hit.key | urlencode }}#alignment">Align</a>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="hint">Identity and similarity are counted over the aligned
+  region, so a short hit can read high — the coverage column is what
+  says whether it covers your protein. Similarity counts conservative
+  substitutions, the ones BLOSUM62 scores positive. <strong>E</strong> is
+  how many alignments this good a database this size would be expected to
+  produce by chance; anything above 0.01, or shorter than 20 aligned
+  residues, is left out rather than shown. A local alignment always finds
+  <em>something</em> — two unrelated proteins reliably share thirty
+  residues at a quarter identity — and that something is what the
+  expectation is there to throw away.</p>
+  {% else %}
+  <p class="muted">Nothing in the database resembles this sequence
+  closely enough to be worth showing.</p>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if shown %}
+<h2 id="alignment">Alignment with {{ shown.hit.extra.identifier }}</h2>
+<div class="panel">
+  <p class="lead">{{ shown.hit.label }} —
+    {{ '%.1f' % shown.hit.identity }}% identical,
+    {{ '%.1f' % shown.hit.similarity }}% similar,
+    over {{ shown.hit.aligned }} aligned residues.</p>
+  <pre class="seq alignment">{% for b in shown.blocks %}query  {{ '%5d' % b.query_from }} {{ b.query }} {{ b.query_to }}
+             {{ b.match }}
+target {{ '%5d' % b.target_from }} {{ b.target }} {{ b.target_to }}
+
+{% endfor %}</pre>
+  <p class="hint"><code>|</code> identical, <code>+</code> a conservative
+  substitution, a blank anything else. Numbers are residue positions in
+  each sequence, counting from one.</p>
+</div>
+{% endif %}
+{% endblock %}

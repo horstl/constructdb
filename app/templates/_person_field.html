@@ -1,0 +1,35 @@
+{# Who made this construct.
+
+   A dropdown once there are people in the list, and the old free-text box
+   until then, so a fresh installation is not blocked on filling in the
+   group first. `selected_id` preselects one; `typed` is whatever name was
+   typed before the list existed, kept as the fallback value. #}
+{% if people %}
+<label for="person_id">Entered by</label>
+{% if selected_id %}
+  {% for person in people if person.id == selected_id %}
+  <p class="small"><a href="{{ base }}/people/{{ person.id }}">{{ person.full_name }}</a>
+    {%- if person.position %} <span class="muted">{{ person.position }}{% if person.years %}, {{ person.years }}{% endif %}</span>{% endif %}
+    — <a href="{{ base }}/constructs?person={{ person.id }}">everything they are on</a></p>
+  {% endfor %}
+{% endif %}
+<select id="person_id" name="person_id">
+  <option value="">—</option>
+  {% for person in people %}
+  <option value="{{ person.id }}"
+    {% if selected_id and person.id == selected_id %}selected{% endif %}>{{ person.label }}</option>
+  {% endfor %}
+</select>
+{% if typed and not selected_id %}
+<div class="hint">Entered as “{{ typed }}” before the people list existed.
+  Picking a name here links it.</div>
+{% else %}
+<div class="hint"><a href="{{ base }}/people">Add someone</a> who is not
+  listed. Someone who has left keeps their entry.</div>
+{% endif %}
+{% else %}
+<label for="created_by">Entered by</label>
+<input type="text" id="created_by" name="created_by" value="{{ typed or '' }}">
+<div class="hint">Add the group under <a href="{{ base }}/people">People</a>
+  and this becomes a dropdown you can filter the overview by.</div>
+{% endif %}

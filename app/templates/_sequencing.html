@@ -1,0 +1,184 @@
+{# Sanger verification: the verdict, the reads, and their traces. #}
+
+<h2>Sequence verification</h2>
+
+{% set v = c.verification %}
+<div class="panel">
+  <p class="verdict">
+    <span class="pill verify-{{ c.verification_state }}">{{ c.verification_label }}</span>
+    {% if v.get('covered_pct') %}
+      <span class="muted small">{{ v['covered_pct'] }}% of the coding sequence read</span>
+    {% endif %}
+  </p>
+  <p class="small">{{ v.get('explanation', 'No sequencing read has been uploaded.') }}</p>
+
+  {% if c.manual_confirmed %}
+    <div class="note small">
+      Ticked as confirmed elsewhere{% if c.manual_confirmed_by %} by
+      {{ c.manual_confirmed_by }}{% endif %}{% if c.manual_confirmed_at %} on
+      {{ c.manual_confirmed_at }}{% endif %}{% if c.manual_confirmed_note %}
+      — {{ c.manual_confirmed_note }}{% endif %}.
+      {% if v.get('state') == 'mismatch' %}
+        <strong>The reads below disagree with this construct, so the tick is
+        not being honoured.</strong>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  {% if c.reads %}
+  <table>
+    <thead>
+      <tr><th>Read</th><th>Primer</th><th class="num">Bases</th>
+        <th class="num">Mean Q</th><th>Strand</th><th class="num">Identity</th>
+        <th>Covers</th><th>Result</th></tr>
+    </thead>
+    <tbody>
+    {% for r in c.reads %}
+      {% set rep = r.report %}
+      <tr>
+        <td><code>{{ r.filename }}</code>
+          {% if r.uploaded_by %}<div class="hint">{{ r.uploaded_by }}</div>{% endif %}</td>
+        <td class="small">{{ r.primer or '—' }}</td>
+        <td class="num">{{ rep.get('n_bases', '—') }}
+          {% if rep.get('trimmed_to') %}<div class="hint">{{ rep['trimmed_from'] + 1 }}–{{ rep['trimmed_to'] }} kept</div>{% endif %}</td>
+        <td class="num">{{ rep.get('mean_quality', '—') }}</td>
+        <td class="small">{{ '+' if rep.get('strand', 1) == 1 else '−' }}</td>
+        <td class="num">{{ rep.get('identity', '—') }}{% if rep.get('identity') %}%{% endif %}</td>
+        <td class="small">{% if rep.get('aligned') %}{{ rep['start'] + 1 }}–{{ rep['end'] }}{% else %}—{% endif %}</td>
+        {# A read whose every difference is synonymous is shown in the
+           same orange as the verdict, so the table and the badge above
+           it never disagree about whether anything is wrong. #}
+        {% set n_silent = r.differences | selectattr('silent') | list | length %}
+        {% set n_unsure = r.differences | selectattr('uncertain') | list | length %}
+        {% set harmless = r.differences
+                          and n_silent + n_unsure == r.differences | length
+                          and r.status != 'error' %}
+        <td><span class="pill {{ 'verify-silent' if harmless else r.status }}">
+          {{- r.differences | length }} diff
+          {%- if n_silent %}, {{ n_silent }} silent{% endif %}
+          {%- if n_unsure %}, {{ n_unsure }} unsure{% endif %}</span></td>
+      </tr>
+      <tr>
+        <td colspan="8">
+          <div class="small">{{ rep.get('message', '') }}</div>
+          {% if r.differences %}
+          <ul class="small diffs">
+            {% for d in r.differences %}
+            {# data-show-diff is the index of this difference among the ones
+               reported for this read. The viewer filters the alignment the
+               same way and in the same order, so the two agree. #}
+            <li{% if d.uncertain %} class="unsure"{% elif d.silent %} class="silent"{% endif %}>{{ d.text }}
+              <button type="button" class="btn ghost small"
+                      data-show-diff="{{ loop.index0 }}" data-read="{{ r.id }}">show</button></li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+          <details class="seqfold">
+            <summary>Trace, quality and alignment</summary>
+            <div class="trace-controls small">
+              <button type="button" class="ghost small" data-trace-action="in" data-read="{{ r.id }}">Zoom in</button>
+              <button type="button" class="ghost small" data-trace-action="out" data-read="{{ r.id }}">Zoom out</button>
+              <button type="button" class="ghost small" data-trace-action="trimmed" data-read="{{ r.id }}">Kept region</button>
+              <button type="button" class="ghost small" data-trace-action="all" data-read="{{ r.id }}">Whole read</button>
+              {% if rep.get('aligned') and c.orf_start is not none %}
+              <button type="button" class="ghost small" data-trace-action="cds" data-read="{{ r.id }}">Start of the ORF</button>
+              {% endif %}
+              {% if r.differences %}
+              <button type="button" class="ghost small" data-trace-action="prev" data-read="{{ r.id }}">‹ difference</button>
+              <button type="button" class="ghost small" data-trace-action="next" data-read="{{ r.id }}">difference ›</button>
+              {% endif %}
+              <button type="button" class="ghost small" data-trace-action="png" data-read="{{ r.id }}"
+                      title="Save what is on screen as an image">Save picture</button>
+            </div>
+            <div class="trace-view" data-read="{{ r.id }}"
+                 data-url="{{ base }}/constructs/{{ c.identifier }}/reads/{{ r.id }}/trace.json"></div>
+
+            <div class="actions">
+              <a class="btn ghost small"
+                 href="{{ base }}/constructs/{{ c.identifier }}/reads/{{ r.id }}/download">Download {{ r.filename }}</a>
+              {% if editable() %}
+              <form method="post"
+                    action="{{ base }}/constructs/{{ c.identifier }}/reads/{{ r.id }}/delete"
+                    style="display:inline">
+                <button type="submit" class="ghost small">Remove</button>
+              </form>
+              {% endif %}
+            </div>
+          </details>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="hint">In a trace: drag to pan, ctrl- or ⌘-scroll to zoom (a
+  trackpad pinch does the same), and drag the bar at the top to move the
+  window. The dashed line across the quality bars is Q{{ min_quality }}:
+  below it a substituted base is not reported, while a gap still is and
+  is marked uncertain, since a real deletion inside a bad patch would
+  otherwise vanish. The grey ends are what trimming removed. A reverse read is shown reverse-complemented, so every
+  read runs in the same direction as the construct. A clean single peak
+  means the base call is sound and a flagged difference is real; a double
+  peak means a mixed clone, and the difference is an artefact of sequencing
+  a mixture rather than a change in the plasmid.</p>
+  {% else %}
+  <p class="muted">No sequencing read uploaded.</p>
+  {% endif %}
+
+  {% if editable() %}
+  <details {% if not c.reads %}open{% endif %}>
+    <summary class="small muted">Upload reads</summary>
+    <form method="post" action="{{ base }}/constructs/{{ c.identifier }}/reads"
+          enctype="multipart/form-data">
+      <div class="grid two">
+        <div>
+          <label for="read_files">.ab1 files</label>
+          <input type="file" id="read_files" name="read_files" accept=".ab1,.abi"
+                 multiple required>
+          <div class="hint">Several at once is fine. Each is trimmed, aligned
+          to this construct on both strands, and compared base by base.
+          Differences below Q20 are not reported.</div>
+        </div>
+        <div>
+          <label for="primer">Primer</label>
+          <input type="text" id="primer" name="primer" placeholder="T7, T7term, …">
+          <label for="uploaded_by">Your name</label>
+          <input type="text" id="uploaded_by" name="uploaded_by">
+        </div>
+      </div>
+      <div class="actions">
+        <button type="submit">Upload and check</button>
+        {% if c.reads %}
+        <span class="hint">Re-check after correcting the construct:</span>
+        {% endif %}
+      </div>
+    </form>
+    {% if c.reads %}
+    <form method="post" action="{{ base }}/constructs/{{ c.identifier }}/reads/recheck">
+      <button type="submit" class="ghost small">Check every read again</button>
+    </form>
+    {% endif %}
+  </details>
+
+  <details>
+    <summary class="small muted">Confirmed elsewhere</summary>
+    <p class="small">For a construct already verified somewhere else, in
+    Benchling for instance. It is recorded separately from the reads above
+    and will not override a mismatch found here.</p>
+    <form method="post" action="{{ base }}/constructs/{{ c.identifier }}/confirm">
+      <label class="check">
+        <input type="checkbox" name="confirmed" value="1"
+               {% if c.manual_confirmed %}checked{% endif %}>
+        <span>Sequence confirmed elsewhere</span>
+      </label>
+      <div class="grid two">
+        <div><label>Your name</label>
+          <input type="text" name="confirmed_by" value="{{ c.manual_confirmed_by }}"></div>
+        <div><label>Note</label>
+          <input type="text" name="note" value="{{ c.manual_confirmed_note }}"
+                 placeholder="checked in Benchling, both strands"></div>
+      </div>
+      <div class="actions"><button type="submit" class="ghost">Save</button></div>
+    </form>
+  </details>
+  {% endif %}
+</div>

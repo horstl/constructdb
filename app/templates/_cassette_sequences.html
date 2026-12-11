@@ -1,0 +1,80 @@
+{# One cassette's sequences, in a section of their own.
+
+   They sit below the plasmid map rather than with that cassette's
+   properties, which is where they were asked for: the properties are
+   what you read first and the raw sequence is what you copy out at the
+   end. They keep class="cassette" and the same data-cassette value, so
+   the tabs under the headline switch this block together with the
+   properties above — cassettes.js toggles every section carrying the
+   value, not one container. #}
+<section class="cassette" data-cassette="{{ k.position }}"
+         {% if not only and not loop_first %}hidden{% endif %}>
+
+<h2>Sequences{% if not only %} — {{ k.label }}{% endif %}</h2>
+<div class="panel">
+  {% if only %}
+  <details class="seqfold"><summary>Assembled plasmid, {{ c.assembled_sequence | length }} bp</summary>
+    <pre class="seq">{{ c.assembled_sequence }}</pre></details>
+  {% endif %}
+  {# The labels name what each one is, because three of these differ by a
+     tag and a pair of flanks and are otherwise easy to mistake for each
+     other: the ordered sequence is what was bought, the insert is the
+     working copy a correction may have replaced, and the coding sequence
+     is the whole reading frame with the vector's tag and leader on it. #}
+  {%- set from_file = k.ordered_source and k.ordered_source != "entered by hand" -%}
+  {%- set unchanged = k.ordered_sequence.strip() | upper == k.insert_sequence -%}
+  {# Shown when it came out of an order file, which is worth keeping on
+     the record either way, or when it no longer matches the insert. A
+     sequence typed in and never corrected would otherwise appear twice,
+     identically, under two names. #}
+  {% if k.ordered_sequence and (from_file or not unchanged) %}
+  <details class="seqfold"><summary>As ordered{% if k.ordered_name and k.ordered_name != c.name %} — {{ k.ordered_name }}{% endif %}, {{ k.ordered_sequence | length }} bp</summary>
+    <pre class="seq">{{ k.ordered_sequence }}</pre>
+    <div class="hint">{% if from_file %}Read from {{ k.ordered_source }},
+    exactly as the order file had it{% else %}Exactly as it was entered
+    when this construct was created{% endif %}. Corrections made here do
+    not change it.</div>
+    {% if k.insert_sequence and not unchanged %}
+    <div class="hint">It differs from the insert below, which has been
+    corrected or cleaned up since.</div>
+    {% endif %}
+    <div class="actions">
+      <a class="btn ghost small" href="{{ base }}/constructs/{{ c.identifier }}/fasta?what=ordered&amp;cassette={{ k.position }}">FASTA</a>
+    </div>
+  </details>
+  {% endif %}
+  {% if k.insert_sequence %}
+  <details class="seqfold"><summary>Insert as assembled{% if unchanged %} (as ordered){% endif %}, {{ k.insert_sequence | length }} bp</summary>
+    <pre class="seq">{{ k.insert_sequence }}</pre>
+    <div class="hint">The sequence this plasmid was built from, with its
+    Type IIS sites and overhangs or Gibson arms. No tag: the tag comes from
+    the vector.</div>
+  </details>
+  {% endif %}
+  <details class="seqfold"><summary>Coding sequence, with the vector's tag and leader, {{ k.cds | length }} bp</summary>
+    <pre class="seq">{{ k.cds }}</pre>
+    <div class="hint">The whole reading frame as it sits in the plasmid,
+    start codon to stop. This is the one that includes the tag.</div>
+  </details>
+  {% if k.full_protein %}
+  <details class="seqfold"><summary>Translated protein before processing, {{ k.full_protein | length }} aa</summary>
+    <pre class="seq">{{ k.full_protein }}</pre>
+    <div class="actions">
+      <a class="btn ghost small" href="{{ base }}/constructs/{{ c.identifier }}/fasta?what=full&amp;cassette={{ k.position }}">FASTA</a>
+    </div>
+  </details>
+  {% endif %}
+  {% if k.mature_protein %}
+  <details class="seqfold"><summary>Translated protein after processing{% if k.steps %} ({{ k.steps | map(attribute='name') | join(', ') }}){% endif %}, {{ k.mature_protein | length }} aa</summary>
+    <pre class="seq">{{ k.mature_protein }}</pre>
+    <div class="actions">
+      <a class="btn ghost small" href="{{ base }}/constructs/{{ c.identifier }}/fasta?what=mature&amp;cassette={{ k.position }}">FASTA</a>
+    </div>
+  </details>
+  {% if k.mature_protein == k.full_protein %}
+  <div class="hint">This cassette applies no processing, so the two
+  translated sequences are the same.</div>
+  {% endif %}
+  {% endif %}
+</div>
+</section>

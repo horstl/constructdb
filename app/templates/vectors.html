@@ -1,0 +1,252 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Vectors</h1>
+<p class="lead">Each vector carries everything needed to assemble into it
+and to work out what protein comes back out: the cloning method, the ORF
+anchors, and what is cleaved off. Upload a GenBank file and the anchors are
+read from its annotations, so there is normally nothing to type.</p>
+
+{% if error %}<div class="alert warn">{{ error }}</div>{% endif %}
+{% if detected %}<div class="note">{{ detected }}</div>{% endif %}
+
+<div class="panel">
+  <h3>Add a vector</h3>
+  <form method="post" action="{{ base }}/vectors" enctype="multipart/form-data">
+    <div class="grid two">
+      <div>
+        <label for="genbank_file">GenBank file (from Benchling or SnapGene)</label>
+        <input type="file" id="genbank_file" name="genbank_file" accept=".gb,.gbk,.genbank,.txt">
+        <div class="hint">Features in the file are carried over to every construct built from this vector.</div>
+
+        <label for="name">Name</label>
+        <input type="text" id="name" name="name" placeholder="taken from the file if left blank">
+
+        <label for="sequence">…or paste the sequence</label>
+        <textarea id="sequence" name="sequence" class="seq" rows="4"
+                  placeholder="only needed if you are not uploading a file"></textarea>
+
+        <label for="method">Cloning method</label>
+        <select id="method" name="method">
+          <option value="golden_gate">Golden Gate</option>
+          <option value="gibson">Gibson</option>
+        </select>
+
+        <label for="enzyme">Type IIS enzyme (Golden Gate only)</label>
+        <select id="enzyme" name="enzyme">
+          {% for e in enzymes %}<option value="{{ e }}" {% if e == 'BsaI' %}selected{% endif %}>{{ e }}</option>{% endfor %}
+        </select>
+      </div>
+
+      <div>
+        <details>
+          <summary class="small muted">ORF anchors — leave empty to read them
+          from the file</summary>
+          <label for="orf_anchor">ORF start anchor</label>
+          <textarea id="orf_anchor" name="orf_anchor" class="seq" rows="2"
+                    placeholder="detected from the CDS feature, or from the His and protease annotations"></textarea>
+          <div class="hint">About 25–30 bases beginning at the start codon of
+          the cassette, unique in the finished plasmid. Only needed when the
+          file has no usable annotation, or to override what was detected.</div>
+
+          <label for="orf_end_anchor">ORF end anchor</label>
+          <textarea id="orf_end_anchor" name="orf_end_anchor" class="seq" rows="2"
+                    placeholder="first ~25 bases after the stop codon"></textarea>
+          <div class="hint">This is what catches a frameshifted junction,
+          which translation alone will not notice.</div>
+        </details>
+
+        {% include "_cleavage.html" %}
+
+        <details class="second-site">
+          <summary class="small muted"><strong>A second cloning site</strong>
+            — for a vector that takes two genes in one reaction</summary>
+          <p class="hint">A plasmid with, say, a BsaI cassette and a SapI
+          cassette takes two different inserts in a single Golden Gate
+          reaction: each goes to the site its overhangs fit. Leave the
+          enzyme empty if this vector has one site. The second cassette
+          has its own anchors and its own cleavage recipe, because it is a
+          different leader expressing a different protein.</p>
+
+          <label for="enzyme2">Second site enzyme</label>
+          <select id="enzyme2" name="enzyme2">
+            <option value="">— this vector has one site —</option>
+            {% for e in enzymes %}<option value="{{ e }}">{{ e }}</option>{% endfor %}
+          </select>
+
+          <label for="label2">What the second cassette is called</label>
+          <input type="text" id="label2" name="label2"
+                 placeholder="chaperone, partner, cassette 2">
+
+          <label for="orf_anchor2">Second ORF start anchor</label>
+          <textarea id="orf_anchor2" name="orf_anchor2" class="seq" rows="2"
+                    placeholder="25-30 bases from the second cassette's start codon"></textarea>
+
+          <label for="orf_end_anchor2">Second ORF end anchor</label>
+          <textarea id="orf_end_anchor2" name="orf_end_anchor2" class="seq" rows="2"
+                    placeholder="first ~25 bases after its stop codon"></textarea>
+
+          {% with field = 'cleavage2' %}{% include "_cleavage.html" %}{% endwith %}
+
+          <details>
+            <summary class="small muted">Advanced: the second recipe as JSON</summary>
+            <textarea name="processing2" class="seq" rows="4"
+                      placeholder="leave empty to use the checkboxes above"></textarea>
+          </details>
+        </details>
+
+        {% with field = 'processing' %}{% include "_recipe_examples.html" %}{% endwith %}
+
+        <details>
+          <summary class="small muted">Advanced: write the recipe as JSON</summary>
+          <textarea id="processing" name="processing" class="seq" rows="6"
+                    placeholder="leave empty to use the checkboxes above"></textarea>
+          <div class="hint">Only for a protease or motif the checkboxes do
+          not cover. When this is filled in it replaces them entirely.
+          Each step is
+          <code>{"name", "motif", "cut_after", "terminus", "required"}</code>;
+          <code>cut_after</code> takes a number of residues or
+          <code>"end"</code>, and <code>terminus</code> is "N" to keep what
+          is downstream of the cut or "C" to keep what is upstream.</div>
+        </details>
+        <div class="hint">Applied in order to the translated fusion. <code>terminus</code> "N" keeps what is downstream of the cut (N-terminal tag), "C" keeps what is upstream (C-terminal tag). <code>cut_after</code> takes a number of residues or <code>"end"</code> for the whole match.</div>
+
+
+
+        <label for="tag_description">Tag description</label>
+        <input type="text" id="tag_description" name="tag_description" placeholder="N-terminal His6-SUMO, TEV site">
+
+        <div class="grid two">
+          <div><label for="host">Host</label><input type="text" id="host" name="host" placeholder="E. coli"></div>
+          <div><label for="resistance">Resistance</label><input type="text" id="resistance" name="resistance" placeholder="Kan"></div>
+        </div>
+
+        <label for="notes">Notes</label>
+        <textarea id="notes" name="notes" rows="2"></textarea>
+      </div>
+    </div>
+    <div class="actions"><button type="submit">Add vector</button></div>
+  </form>
+</div>
+
+<h2>Registered vectors</h2>
+{% for v in vectors %}
+<div class="panel">
+  <h3>{{ v.name }}
+    {% if not v.active %}<span class="pill warning">retired</span>{% endif %}
+    <span class="muted small">{{ v.sequence | length }} bp ·
+      {{ v.site_summary }}
+      {%- if v.host %} · {{ v.host }}{% endif %}
+      {%- if v.resistance %} · {{ v.resistance }}{% endif %}
+      · {{ v.constructs | length }} construct(s)</span>
+  </h3>
+  {% if v.tag_description %}<p class="small">{{ v.tag_description }}</p>{% endif %}
+  {% if not v.orf_anchor %}
+    <div class="alert warn">No ORF anchor set, so no protein can be derived
+      from constructs in this vector.
+      {% if v.genbank %}Its GenBank file is stored, so the anchors can be read
+      from the annotations.{% endif %}</div>
+  {% endif %}
+  <div class="actions">
+    <a class="btn ghost small" href="{{ base }}/vectors/{{ v.id }}/genbank">Download GenBank</a>
+    <a class="btn ghost small" href="{{ base }}/vectors/{{ v.id }}/fasta">FASTA</a>
+    {% if v.genbank %}
+    <form method="post" action="{{ base }}/vectors/{{ v.id }}/detect"
+          style="display:inline">
+      <button type="submit" class="ghost small">
+        {% if v.orf_anchor %}Re-read anchors from the file{% else %}Read anchors from the file{% endif %}
+      </button>
+    </form>
+    <span class="muted small">the file as imported</span>
+    {% else %}
+    <span class="muted small">no file was imported, so the map is rebuilt
+      from the sequence and carries only the anchors</span>
+    {% endif %}
+  </div>
+  {% if not v.orf_end_anchor %}
+    <div class="note small">No ORF end anchor set. Frameshifted junctions will not be flagged for this vector.</div>
+  {% endif %}
+
+  <details>
+    <summary class="small muted">Edit</summary>
+    <form method="post" action="{{ base }}/vectors/{{ v.id }}/update">
+      <div class="grid two">
+        <div>
+          <label>Cloning method</label>
+          <select name="method">
+            <option value="golden_gate" {% if v.method == 'golden_gate' %}selected{% endif %}>Golden Gate</option>
+            <option value="gibson" {% if v.method == 'gibson' %}selected{% endif %}>Gibson</option>
+          </select>
+          <label>Enzyme</label>
+          <select name="enzyme">
+            {% for e in enzymes %}<option value="{{ e }}" {% if e == v.enzyme %}selected{% endif %}>{{ e }}</option>{% endfor %}
+          </select>
+          <label>Tag description</label>
+          <input type="text" name="tag_description" value="{{ v.tag_description }}">
+          <label>Host</label><input type="text" name="host" value="{{ v.host }}">
+          <label>Resistance</label><input type="text" name="resistance" value="{{ v.resistance }}">
+          <label>Status</label>
+          <select name="active">
+            <option value="1" {% if v.active %}selected{% endif %}>In use</option>
+            <option value="0" {% if not v.active %}selected{% endif %}>Retired (hidden from new constructs)</option>
+          </select>
+        </div>
+        <div>
+          <label>ORF start anchor</label>
+          <textarea name="orf_anchor" class="seq" rows="2">{{ v.orf_anchor }}</textarea>
+          <label>ORF end anchor</label>
+          <textarea name="orf_end_anchor" class="seq" rows="2">{{ v.orf_end_anchor }}</textarea>
+          {% with checked = v.recipe_keys %}{% include "_cleavage.html" %}{% endwith %}
+
+          {% set s2 = v.extra_sites[0] if v.extra_sites else {} %}
+          <details class="second-site" {% if s2 %}open{% endif %}>
+            <summary class="small muted"><strong>Second cloning site</strong>
+              {% if s2 %}— {{ s2.get('label') }} ({{ s2.get('enzyme') }})
+              {% else %}— this vector has one{% endif %}</summary>
+            <p class="hint">With a second site, this vector takes two
+            inserts in one Golden Gate reaction. Clear the enzyme to go
+            back to a single cassette.</p>
+            <label>Second site enzyme</label>
+            <select name="enzyme2">
+              <option value="">— one site only —</option>
+              {% for e in enzymes %}<option value="{{ e }}" {% if e == s2.get('enzyme') %}selected{% endif %}>{{ e }}</option>{% endfor %}
+            </select>
+            <label>What it is called</label>
+            <input type="text" name="label2" value="{{ s2.get('label', '') }}">
+            <label>Second ORF start anchor</label>
+            <textarea name="orf_anchor2" class="seq" rows="2">{{ s2.get('orf_anchor', '') }}</textarea>
+            <label>Second ORF end anchor</label>
+            <textarea name="orf_end_anchor2" class="seq" rows="2">{{ s2.get('orf_end_anchor', '') }}</textarea>
+            {% with field = 'cleavage2', checked = v.site_recipe_keys(2) %}
+              {% include "_cleavage.html" %}
+            {% endwith %}
+            <details>
+              <summary class="small muted">Advanced: the second recipe as JSON</summary>
+              <textarea name="processing2" class="seq" rows="4"></textarea>
+            </details>
+          </details>
+          {% with field = 'processing' %}{% include "_recipe_examples.html" %}{% endwith %}
+
+          <details {% if not v.recipe_is_standard %}open{% endif %}>
+            <summary class="small muted">Advanced: write the recipe as JSON</summary>
+            <textarea name="processing" class="seq" rows="6"
+                      placeholder="leave empty to use the checkboxes above">{% if not v.recipe_is_standard %}{{ v.processing_json }}{% endif %}</textarea>
+            <div class="hint">{% if not v.recipe_is_standard %}This vector
+            uses a recipe the checkboxes cannot express, so it is shown
+            here and the boxes above are ignored while this is filled in.
+            {% else %}Leave empty to use the checkboxes.{% endif %}</div>
+          </details>
+          <label>Notes</label>
+          <textarea name="notes" rows="2">{{ v.notes }}</textarea>
+        </div>
+      </div>
+      <div class="actions">
+        <button type="submit">Save and rebuild {{ v.constructs | length }} construct(s)</button>
+        <span class="hint">Saving recomputes every construct in this vector.</span>
+      </div>
+    </form>
+  </details>
+</div>
+{% else %}
+<div class="panel"><p class="muted">No vectors registered yet.</p></div>
+{% endfor %}
+{% endblock %}

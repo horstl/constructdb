@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Projects</h1>
+<p class="lead">Open a project to see its constructs. The three-letter code
+becomes the prefix of every identifier in that project; counters only ever
+go up, and an identifier is never reused.</p>
+
+{% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+
+<div class="grid two">
+  <div class="panel">
+    <h3>Existing</h3>
+    {% if projects %}
+    <table>
+      <thead><tr><th>Code</th><th>Name</th><th>Worked on by</th><th class="num">Constructs</th><th class="num">Next ID</th></tr></thead>
+      <tbody>
+      {% for p in projects %}
+        <tr>
+          <td><a href="{{ base }}/projects/{{ p.code }}"><code>{{ p.code }}</code></a></td>
+          <td><a href="{{ base }}/projects/{{ p.code }}">{{ p.name }}</a>{% if p.description %}<div class="hint">{{ p.description }}</div>{% endif %}</td>
+          <td class="small">
+            {%- for o in p.owners %}<a href="{{ base }}/people/{{ o.id }}">{{ o.full_name }}</a>{% if not loop.last %}, {% endif %}
+            {%- else %}{{ p.owner or '—' }}{% endfor -%}
+          </td>
+          <td class="num"><a href="{{ base }}/projects/{{ p.code }}">{{ p.constructs | selectattr('deleted_at', 'none') | list | length }}</a></td>
+          <td class="num mono muted">{{ p.code }}-{{ '%04d' % (p.counter + 1) }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="muted">None yet.</p>{% endif %}
+  </div>
+
+  <div class="panel">
+    <h3>Add a project</h3>
+    <form method="post" action="{{ base }}/projects">
+      <label for="code">Code (3 letters)</label>
+      <input type="text" id="code" name="code" maxlength="3" required
+             pattern="[A-Za-z]{3}" style="text-transform:uppercase" placeholder="PET">
+      <div class="hint">Identifiers will look like PET-0001.</div>
+      <label for="name">Name</label>
+      <input type="text" id="name" name="name" required placeholder="PETase design campaign">
+      <label for="owner_ids">Worked on by</label>
+      {% if people %}
+      {# More than one person works on a project, so this is a
+         multi-select: ctrl-click, or shift for a run of them. #}
+      <select id="owner_ids" name="owner_ids" multiple size="{{ [people | length, 6] | min }}">
+        {% for person in people %}
+        <option value="{{ person.id }}">{{ person.label }}</option>
+        {% endfor %}
+      </select>
+      <div class="hint">Hold ctrl (cmd on a Mac) to pick several.
+        <a href="{{ base }}/people">Add someone</a> who is not listed.</div>
+      {% else %}
+      <input type="text" id="owner" name="owner"
+             placeholder="who is running this campaign">
+      <div class="hint">Nobody is in the
+        <a href="{{ base }}/people">people list</a> yet, so this is free
+        text. Add people there and they become a dropdown.</div>
+      {% endif %}
+      <label for="description">Description</label>
+      <textarea id="description" name="description" rows="3"></textarea>
+      <div class="actions"><button type="submit">Create</button></div>
+    </form>
+  </div>
+</div>
+{% endblock %}

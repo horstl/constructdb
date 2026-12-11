@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>New construct</h1>
+<p class="lead">Two ways in. Both end up with the same record: an
+identifier, the expressed protein and every property.</p>
+
+<div class="choice">
+  <div class="choice-card current">
+    <h3>Assemble an ordered insert</h3>
+    <p class="small">You ordered a fragment and it goes into one or more of
+    your vectors. The assembly is simulated here. This is the form below.</p>
+  </div>
+  <div class="choice-card">
+    <h3>Enter a whole order</h3>
+    <p class="small">A batch came back from GenScript, Twist or anywhere
+    else. Upload their file and every sequence in it is entered at once,
+    into the same project and the same vector.</p>
+    <a class="btn" href="{{ base }}/constructs/batch">Upload an order</a>
+  </div>
+  <div class="choice-card">
+    <h3>Upload a finished plasmid</h3>
+    <p class="small">The plasmid already exists: a gift, an older construct,
+    something a service returned. Bring the GenBank or FASTA file.</p>
+    <a class="btn" href="{{ base }}/constructs/upload">Upload a plasmid</a>
+  </div>
+</div>
+
+<p class="lead">Paste the sequence you ordered and pick the vectors it goes
+into. Each vector gives one construct with its own identifier, and they are
+linked automatically because they encode the same protein.</p>
+
+{% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+{% set f = form or {} %}
+
+<form method="post" action="{{ base }}/constructs/new">
+  <div class="grid two">
+    <div class="panel">
+      <label for="project_id">Project</label>
+      <select id="project_id" name="project_id" required>
+        <option value="">Select…</option>
+        {% for p in projects %}
+          <option value="{{ p.id }}" {% if f.get('project_id') == p.id %}selected{% endif %}>{{ p.code }} — {{ p.name }} (next {{ p.code }}-{{ '%04d' % (p.counter + 1) }})</option>
+        {% endfor %}
+      </select>
+
+      <label for="name">Name</label>
+      <input type="text" id="name" name="name" value="{{ f.get('name', '') }}" placeholder="PETase scaffold 7, catalytic triad v2">
+
+      <label class="check">
+        <input type="checkbox" name="designed" value="1"{% if f.get('designed') %} checked{% endif %}>
+        Designed protein
+      </label>
+      <div class="hint">Tick for a design — de novo, scaffolded or
+      engineered. Leave it clear for a native or wild-type sequence.</div>
+
+      <label for="insert_sequence">Ordered insert sequence</label>
+      <textarea id="insert_sequence" name="insert_sequence" class="seq" rows="10" required
+                placeholder="Paste exactly what you ordered, including the Type IIS sites and overhangs or the Gibson homology arms. FASTA headers and line numbers are stripped automatically.">{{ f.get('insert_sequence', '') }}</textarea>
+      <div class="hint">This is the only sequence stored for the construct. Everything else is computed from it and the vector.</div>
+
+      {% if dual_vectors %}
+      <details class="second-site" {% if f.get('insert_sequence2') %}open{% endif %}>
+        <summary class="small muted"><strong>A second insert</strong>
+          — only for a vector with two cloning sites</summary>
+        <p class="hint">{{ dual_vectors | join(', ') }}
+          {{ 'takes' if dual_vectors | length == 1 else 'take' }} two
+          inserts in one Golden Gate reaction. Paste the second one here
+          and both go in together, each to the site its overhangs fit; the
+          construct then carries two proteins. Leave it empty to fill the
+          first site only and leave the second stuffer where it is.</p>
+        <label for="insert_sequence2">Second ordered insert</label>
+        <textarea id="insert_sequence2" name="insert_sequence2" class="seq" rows="8"
+                  placeholder="the fragment for the second site, with its own Type IIS sites and overhangs">{{ f.get('insert_sequence2', '') }}</textarea>
+      </details>
+      {% endif %}
+    </div>
+
+    <div class="panel">
+      <label for="vector_ids">Vectors</label>
+      <select id="vector_ids" name="vector_ids" multiple size="10" required>
+        {% for v in vectors %}
+          <option value="{{ v.id }}" {% if v.id in f.get('vector_ids', []) %}selected{% endif %}>{{ v.name }} — {{ 'Golden Gate / ' ~ v.enzyme if v.method == 'golden_gate' else 'Gibson' }}{% if v.tag_description %} — {{ v.tag_description }}{% endif %}</option>
+        {% endfor %}
+      </select>
+      <div class="hint">Ctrl-click or Cmd-click for more than one. One construct and one identifier per vector.</div>
+
+      <div class="grid two">
+        <div>
+          <label for="ordered_from">Ordered from</label>
+          <input type="text" id="ordered_from" name="ordered_from" value="{{ f.get('ordered_from', '') }}" placeholder="IDT, Twist, …">
+        </div>
+        <div>
+          <label for="order_date">Order date</label>
+          <input type="date" id="order_date" name="order_date" value="{{ f.get('order_date', '') }}">
+        </div>
+      </div>
+
+      {% with typed = f.get('box', ''), selected_id = None %}
+        {% include "_box_field.html" %}
+      {% endwith %}
+
+      {% with typed = f.get('created_by', ''), selected_id = None %}
+        {% include "_person_field.html" %}
+      {% endwith %}
+
+      <label for="elabftw_url">eLabFTW link</label>
+      <input type="text" id="elabftw_url" name="elabftw_url" value="{{ f.get('elabftw_url', '') }}" placeholder="https://…">
+      <label for="benchling_url">Benchling link</label>
+      <input type="text" id="benchling_url" name="benchling_url" value="{{ f.get('benchling_url', '') }}" placeholder="https://benchling.com/…">
+
+      {# A construct made for a paper usually knows which paper when it
+         is entered; asking later means it is never filled in. #}
+      <label for="doi">Publication — DOI</label>
+      <input type="text" id="doi" name="doi" value="{{ f.get('doi', '') }}"
+             placeholder="10.1038/s41586-025-01234-5">
+      <label for="citation">Publication — citation or note</label>
+      <input type="text" id="citation" name="citation" value="{{ f.get('citation', '') }}"
+             placeholder="Lechner et al. 2026, Fig. 3b — or a preprint with no DOI yet">
+
+      <label for="comment">Comment</label>
+      <textarea id="comment" name="comment" rows="3">{{ f.get('comment', '') }}</textarea>
+    </div>
+  </div>
+
+  <div class="actions"><button type="submit">Assemble and save</button>
+    <a class="btn ghost" href="{{ base }}/constructs">Cancel</a></div>
+</form>
+{% endblock %}

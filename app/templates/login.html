@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="loginwrap">
+  <h1>{{ site_name }}</h1>
+  <p class="lead small">Shared group login.</p>
+  {% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+  <form method="post" action="{{ base }}/login" class="panel">
+    <label for="password">Password</label>
+    <input type="password" id="password" name="password" autofocus autocomplete="current-password">
+    <div class="actions"><button type="submit">Sign in</button></div>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}{{ c.identifier }} versions — {{ site_name }}{% endblock %}
+{% block content %}
+
+<h1><code>{{ c.identifier }}</code> versions</h1>
+<p class="lead"><a href="{{ base }}/constructs/{{ c.identifier }}">{{ c.name or 'this construct' }}</a>
+  — every state it has been saved in, newest first. Each one can be put
+  back; putting one back is itself a change and leaves a version of its
+  own, so nothing is lost by trying.</p>
+
+{% if restored %}
+<div class="alert">Restored: {{ restored }} field{{ '' if restored == '1' else 's' }} changed.</div>
+{% endif %}
+{% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+
+{% if confirm %}
+<h2>Restore the version of {{ confirm.revision.when }}?</h2>
+<div class="panel">
+  {% if confirm.diffs %}
+  <p>This is what would change:</p>
+  <ul class="diffs">
+  {% for d in confirm.diffs %}
+    <li><strong>{{ d.label }}</strong>
+      {%- if d.field == 'deleted_at' %}
+        {{ ' — the construct would go back into the trash' if d.now else ' — the construct would come out of the trash' }}
+      {%- elif d.one_line %}
+        {{ d.one_line }}
+      {%- else %}
+        now {{ d.was_text }} → would become {{ d.now_text }}
+      {%- endif %}
+    </li>
+  {% endfor %}
+  </ul>
+  <p class="hint">The identifier is never restored: it is written on
+  tubes, so changing it back stays a separate, deliberate act.</p>
+  {% else %}
+  <p class="muted">Nothing would change — the construct is already in
+  this state.</p>
+  {% endif %}
+  <form method="post"
+        action="{{ base }}/constructs/{{ c.identifier }}/history/{{ confirm.revision.id }}/restore">
+    <label for="changed_by">Your name</label>
+    <input type="text" id="changed_by" name="changed_by"
+           style="max-width:22rem" placeholder="so the next person knows who did it">
+    <div class="actions" style="margin-top:0.7rem">
+      <button type="submit">Restore this version</button>
+      <a class="btn ghost" href="{{ base }}/constructs/{{ c.identifier }}/history">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endif %}
+
+{% if entries %}
+<div class="panel">
+  <table class="versions">
+    <thead><tr>
+      <th>When</th><th>Changed</th><th>By</th><th></th>
+    </tr></thead>
+    <tbody>
+    {% for e in entries %}
+      <tr{% if e.current %} class="exact"{% endif %}>
+        <td class="small">{{ e.revision.when }}
+          {%- if e.current %}<br><span class="pill ok">now</span>{% endif %}</td>
+        <td>
+          {% if e.first %}
+            <span class="muted">entered into the database</span>
+          {% elif e.diffs %}
+            <ul class="diffs">
+            {% for d in e.diffs %}
+              <li><strong>{{ d.label }}</strong>
+                {%- if d.field == 'deleted_at' %}
+                  {{ ' — moved to the trash' if d.now else ' — taken out of the trash' }}
+                {%- elif d.one_line %}
+                  {{ d.one_line }}
+                {%- else %}
+                  {{ d.was_text }} → {{ d.now_text }}
+                {%- endif %}
+              </li>
+            {% endfor %}
+            </ul>
+          {% else %}
+            <span class="muted">no change</span>
+          {% endif %}
+          {% if e.revision.why %}<p class="hint">{{ e.revision.why }}</p>{% endif %}
+        </td>
+        <td class="small">{{ e.revision.who or '—' }}</td>
+        <td style="width:1%">
+          {% if editable() and not e.current %}
+          <a class="btn ghost small"
+             href="{{ base }}/constructs/{{ c.identifier }}/history?confirm={{ e.revision.id }}#top">Restore</a>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="panel">
+  <p class="muted">No versions recorded yet. One is written the next time
+  this construct is saved.</p>
+</div>
+{% endif %}
+
+<div class="panel">
+  <h3>What a version holds</h3>
+  <p>What somebody chose: the insert, the vector, the name, the comment,
+  the box, the links, the publications, the ordered sequence, any second
+  cassette, and whether the construct is in the trash. Restoring puts
+  those back and reassembles from them, so the protein and the properties
+  are recomputed rather than copied — a restored construct can never
+  carry a sequence that does not follow from its own insert.</p>
+  <p class="hint">Not held: uploaded structures, sequencing reads and
+  expression runs. Those are files and records of their own, and
+  deleting one is already a deliberate act with its own button.
+  Versions older than {{ (revision_days / 30) | round | int }} months are
+  removed when the purge script runs; the most recent one is always
+  kept, however old it is.</p>
+</div>
+{% endblock %}

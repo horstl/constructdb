@@ -1,0 +1,59 @@
+# The virtual environment is built from requirements.txt on each machine
+# that runs the app. It is large, it is platform-specific, and a copy of
+# it in the repository would be wrong on every other machine.
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Everything the service writes lives in CONSTRUCTDB_DATA, which is
+# /var/lib/constructdb on the server -- outside this tree, so none of it
+# can be committed by accident. These patterns are the second line of
+# defence, for the case where the app or a script is run without
+# CONSTRUCTDB_DATA set and writes a database into the checkout instead.
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+/data/
+/uploads/
+/structures/
+/purged/
+/backups/
+
+# The password and the session key live in
+# /etc/constructdb/constructdb.env, readable by root alone. Nothing of
+# that kind belongs in version control: a secret committed once stays in
+# the history even after it is deleted, and has to be changed instead.
+*.env
+.env.*
+
+# A place to put configuration for one particular server -- hostnames,
+# certificate paths, whatever else shares the vhost. Nothing ships here;
+# the rule exists so that anything dropped in is not published by
+# accident. The authoritative copy of a live config belongs in /etc,
+# and in whatever backs /etc up.
+deploy/site-local/
+
+# The service user's home directory is /opt/constructdb, so anything it
+# accumulates lands in the working tree. None of it belongs in the repo.
+.gitconfig
+.cache/
+.local/
+.config/
+.bash_history
+
+# Real plasmids and synthesis orders from the lab. They are the reason
+# several tests catch anything -- a synthetic plasmid is built by the
+# same code that reads it -- but they are unpublished lab sequences and
+# the repository is public. tests/lab_fixtures.py explains how the
+# suites that use them skip when they are absent.
+tests/*.gb
+tests/orders/
+
+# Editor and operating-system droppings
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/

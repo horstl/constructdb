@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ d.label or 'Protein' }}</h1>
+<p class="lead">{{ d.length }} aa · {{ d.constructs | length }} construct(s) express this exact sequence.</p>
+
+<div class="panel">
+  <table>
+    <thead><tr><th>ID</th><th>Name</th><th>Vector</th><th>Project</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for c in d.constructs %}
+      <tr>
+        <td><a href="{{ base }}/constructs/{{ c.identifier }}"><code>{{ c.identifier }}</code></a></td>
+        <td>{{ c.name }}</td>
+        <td class="small">{{ c.vector_label }}</td>
+        <td class="small">{{ c.project.code }}</td>
+        <td><span class="pill {{ c.status }}">{{ c.status }}</span></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="panel">
+  <h3>Sequence</h3>
+  <pre class="seq">{{ d.protein }}</pre>
+</div>
+{% endblock %}

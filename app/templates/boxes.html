@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Boxes — {{ site_name }}{% endblock %}
+{% block content %}
+<h1>Boxes</h1>
+<p class="lead">Where the tubes are. A box is a row here so that it can be
+picked from a list on a construct rather than typed, which is the
+difference between “what is in box 3” answering the question and
+returning three spellings of it. The location is free text — whatever
+gets somebody standing in front of the right door.</p>
+
+{% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+
+<div class="panel">
+  {% if boxes %}
+  <table>
+    <thead><tr><th>Box</th><th>Location</th>
+      <th class="num">Constructs</th></tr></thead>
+    <tbody>
+    {% for box in boxes %}
+      <tr{% if box.retired %} class="muted"{% endif %}>
+        <td><a href="{{ base }}/boxes/{{ box.id }}">{{ box.name }}</a>
+          {%- if box.retired %} <span class="pill">not in use</span>{% endif %}</td>
+        <td class="small">{{ box.location or '—' }}</td>
+        <td class="num">{{ box.live_constructs | length }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">No boxes yet. Add the ones in the freezer and they
+  become selectable on every construct.</p>
+  {% endif %}
+</div>
+
+<div class="panel">
+  <h3>Add a box</h3>
+  <form method="post" action="{{ base }}/boxes">
+    <div class="grid two">
+      <div>
+        <label for="name">Name</label>
+        <input type="text" id="name" name="name" required
+               placeholder="PETase box 3">
+      </div>
+      <div>
+        <label for="location">Where it stands</label>
+        <input type="text" id="location" name="location"
+               placeholder="freezer A, room BC 102.103">
+        <label for="notes">Notes</label>
+        <input type="text" id="notes" name="notes">
+      </div>
+    </div>
+    <div class="actions"><button type="submit">Add</button></div>
+  </form>
+</div>
+{% endblock %}

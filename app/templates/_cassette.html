@@ -1,0 +1,59 @@
+{# One cassette's protein: properties, processing, composition.
+   Its sequences are a separate include, placed below the plasmid map.
+
+   A plasmid built in a one-pot reaction with two Golden Gate sites
+   carries two genes, so everything here is per cassette and the page
+   shows one at a time. `k` is the cassette; `only` is true when it is the
+   only one, which is the case for every ordinary construct. #}
+<section class="cassette" data-cassette="{{ k.position }}"
+         {% if not only and not loop_first %}hidden{% endif %}>
+
+<h2>Protein properties{% if not only %} — {{ k.label }}{% endif %}</h2>
+{% if k.properties %}
+<div class="grid two">
+  {% if k.properties.get('full') %}
+  <div class="panel">
+    <h3>Full fusion, as translated</h3>
+    {{ proptable(k.properties['full']) }}
+    <details class="seqfold"><summary>Show sequence</summary>
+      <pre class="seq">{{ k.full_protein }}</pre></details>
+  </div>
+  {% endif %}
+  {% if k.properties.get('mature') %}
+  <div class="panel">
+    <h3>Mature protein
+      {%- if k.steps %} <span class="muted small">after {{ describe_steps(k.steps) }}</span>{% endif %}
+    </h3>
+    {{ proptable(k.properties['mature']) }}
+    <details class="seqfold"><summary>Show sequence</summary>
+      <pre class="seq">{{ k.mature_protein }}</pre></details>
+    {% if k.internal_sites %}
+    {# This followed the processing table, which has gone. It belongs
+       with the mature protein in any case: it says the protein below is
+       not safe to cut. #}
+    <div class="alert warn">Protease sites inside the mature protein:
+      {% for s in k.internal_sites %}{{ s.protease }} at residue {{ s.residue }}{% if not loop.last %}, {% endif %}{% endfor %}.
+      Tag removal will cut here too.</div>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+
+{% if k.properties.get('mature', {}).get('composition') %}
+<div class="panel">
+  <h3>Amino acid composition, mature protein</h3>
+  <table>
+    <thead><tr>{% for aa in k.properties['mature']['composition'].keys() %}<th class="num">{{ aa }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      <tr>{% for n in k.properties['mature']['composition'].values() %}<td class="num">{{ n }}</td>{% endfor %}</tr>
+      <tr class="muted">{% for p in k.properties['mature']['composition_pct'].values() %}<td class="num small">{{ p }}</td>{% endfor %}</tr>
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% else %}
+<div class="panel"><p class="muted">No protein could be derived for
+  {{ k.label }}. See the messages above.</p></div>
+{% endif %}
+
+</section>

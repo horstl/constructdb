@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Enter a whole order</h1>
+
+{% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+
+{% if not rows %}
+<p class="lead">Upload the file the synthesis company sent and every
+sequence in it is entered at once. GenScript order confirmations (.txt),
+Twist order spreadsheets (.csv or .xlsx) and FASTA all work; the name and
+the sequence are taken from the file.</p>
+
+<div class="alert">
+  <strong>What this assumes.</strong> Every sequence in the file goes into
+  <em>the same project</em> and <em>the same vector</em> — which is what an
+  order is, in practice: one batch of designs for one campaign, headed for
+  one backbone. Each sequence gets its own identifier and its own record.
+  If you pick more than one vector, every sequence goes into every vector,
+  which is how a batch cloned into both an expression and a secretion
+  backbone is entered in one go.
+  <br><br>
+  Nothing is written until you have seen the list. The next screen shows
+  what was read out of the file and whether each sequence assembles, and
+  you can leave any of them out.
+</div>
+
+<form method="post" action="{{ base }}/constructs/batch"
+      enctype="multipart/form-data">
+  <div class="grid two">
+    <div>
+      <label for="order_file">Order file</label>
+      <input type="file" id="order_file" name="order_file" required
+             accept=".txt,.csv,.tsv,.xlsx,.xlsm,.fa,.fasta,.seq">
+
+      <label for="project_id">Project — all of them go in here</label>
+      <select id="project_id" name="project_id" required>
+        <option value="">—</option>
+        {% for p in projects %}
+        <option value="{{ p.id }}"{% if form.get('project_id') == p.id %} selected{% endif %}>
+          {{ p.code }} — {{ p.name }}</option>
+        {% endfor %}
+      </select>
+
+      <label for="vector_ids">Vector — all of them go into this</label>
+      <select id="vector_ids" name="vector_ids" multiple size="6" required>
+        {% for v in vectors %}
+        <option value="{{ v.id }}"{% if v.id in form.get('vector_ids', []) %} selected{% endif %}>
+          {{ v.name }} ({{ 'Golden Gate, ' ~ v.enzyme if v.method == 'golden_gate' else 'Gibson' }})</option>
+        {% endfor %}
+      </select>
+      <div class="hint">Hold ⌘ or ctrl to pick more than one.</div>
+
+      <label class="check">
+        <input type="checkbox" name="designed" value="1"
+               {% if form.get('designed') %}checked{% endif %}>
+        Designed proteins
+      </label>
+      <div class="hint">Applies to every construct in the order.</div>
+    </div>
+
+    <div>
+      <label for="ordered_from">Ordered from</label>
+      <input type="text" id="ordered_from" name="ordered_from"
+             value="{{ form.get('ordered_from', '') }}"
+             placeholder="GenScript, Twist, IDT">
+
+      <label for="order_date">Order date</label>
+      <input type="text" id="order_date" name="order_date"
+             value="{{ form.get('order_date', '') }}" placeholder="2026-11-08">
+
+      {% with typed = form.get('created_by', ''), selected_id = None %}
+        {% include "_person_field.html" %}
+      {% endwith %}
+
+      {% with typed = form.get('box', ''), selected_id = None %}
+        {% include "_box_field.html" %}
+      {% endwith %}
+
+      <label for="comment">Comment</label>
+      <textarea id="comment" name="comment" rows="3"
+                placeholder="goes on every construct in the order">{{ form.get('comment', '') }}</textarea>
+    </div>
+  </div>
+  <div class="actions"><button type="submit">Read the file</button></div>
+</form>
+
+{% else %}
+
+<p class="lead">{{ filename }} — read as a {{ order.format }}:
+{{ rows | length }} sequence(s), which would become
+<strong>{{ n_constructs }} construct(s)</strong> in
+{{ projects | selectattr('id', 'equalto', form.project_id) | map(attribute='code') | first }}.
+Nothing has been written yet.</p>
+
+{% for w in order.warnings %}<div class="alert warn">{{ w }}</div>{% endfor %}
+
+{% set problems = rows | selectattr('notes') | list %}
+{% if problems %}
+<div class="alert warn"><strong>{{ problems | length }} of these need a
+  look</strong> before you enter them — see the notes in the table. A
+  sequence can still be entered with a note against it; it will just be
+  flagged as an error on its own page, exactly as if it had been pasted in
+  by hand.</div>
+{% endif %}
+
+<form method="post" action="{{ base }}/constructs/batch/create">
+  <input type="hidden" name="payload" value="{{ payload | e }}">
+  <input type="hidden" name="project_id" value="{{ form.project_id }}">
+  {% for vid in form.vector_ids %}
+  <input type="hidden" name="vector_ids" value="{{ vid }}">
+  {% endfor %}
+  <input type="hidden" name="source_file" value="{{ filename }}">
+  <input type="hidden" name="ordered_from" value="{{ form.ordered_from }}">
+  <input type="hidden" name="order_date" value="{{ form.order_date }}">
+  <input type="hidden" name="created_by" value="{{ form.created_by }}">
+  <input type="hidden" name="person_id" value="{{ form.person_id }}">
+  <input type="hidden" name="box" value="{{ form.box }}">
+  <input type="hidden" name="box_id" value="{{ form.box_id }}">
+  <input type="hidden" name="comment" value="{{ form.comment }}">
+  {% if form.designed %}<input type="hidden" name="designed" value="1">{% endif %}
+
+  <table class="list batch">
+    <thead>
+      <tr><th>Enter</th><th>Name</th><th class="num">Length</th>
+        <th>Assembles into</th><th>Notes</th></tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      <tr class="{% if r.notes %}row-warn{% endif %}">
+        <td><input type="checkbox" class="batch-tick" name="_keep"
+                   data-name="{{ r.name }}" checked
+                   title="Untick to leave this one out"></td>
+        <td><strong>{{ r.name }}</strong>
+          {% if r.exists %}<br><span class="small muted">a construct of this
+          name is already in the project</span>{% endif %}</td>
+        <td class="num">{{ r.length }}</td>
+        <td class="small">
+          {% for c in r.checks %}
+          <div>
+            {% if c.ok %}<span class="pill ok">ok</span>{% else %}<span class="pill error">no</span>{% endif %}
+            {{ c.vector.name }}
+            {% if c.ok %}<span class="muted">→ {{ c.length }} bp</span>{% endif %}
+            {% if c.note %}<span class="muted">— {{ c.note }}</span>{% endif %}
+          </div>
+          {% endfor %}
+        </td>
+        <td class="small">
+          {% for n in r.notes %}<div class="warn-text">{{ n }}</div>{% endfor %}
+          {% for f in r.flanks %}<div class="muted">{{ f }}</div>{% endfor %}
+          {% if r.other_sites %}
+          <div class="muted">Also cut by {{ r.other_sites | join(', ') }}
+            — matters if this construct goes through a second Golden Gate
+            step with one of them.</div>
+          {% endif %}
+          {% if not r.notes and not r.flanks and not r.other_sites %}<span class="muted">—</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {# the ticks are collected into one field on submit, so the server is
+     given the names to leave out rather than having to match up indices #}
+  <input type="hidden" name="skip" id="skip" value="">
+
+  <div class="actions">
+    <button type="submit" id="batch-submit">Enter these constructs</button>
+    <a class="btn ghost" href="{{ base }}/constructs/batch">Start again</a>
+  </div>
+</form>
+
+<script>
+(function () {
+"use strict";
+// Each unticked row is sent as a name to skip. Doing it this way means a
+// name only has to agree with itself, and the server never has to trust an
+// index into a list it cannot see.
+var form = document.getElementById("batch-submit").form;
+form.addEventListener("submit", function () {
+  var left_out = [];
+  form.querySelectorAll(".batch-tick").forEach(function (tick) {
+    tick.removeAttribute("name");          // the ticks themselves are not sent
+    if (!tick.checked) left_out.push(tick.dataset.name);
+  });
+  var field = document.getElementById("skip");
+  field.remove();
+  left_out.forEach(function (name) {
+    var hidden = document.createElement("input");
+    hidden.type = "hidden";
+    hidden.name = "skip";
+    hidden.value = name;
+    form.appendChild(hidden);
+  });
+});
+})();
+</script>
+{% endif %}
+
+{% endblock %}

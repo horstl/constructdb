@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Viewing only — {{ site_name }}{% endblock %}
+{% block content %}
+<h1>That needs the editor password</h1>
+<p class="lead">You are signed in as a viewer, which can see everything
+and change nothing. The page you came from
+(<code>{{ path }}</code>) tried to save something.</p>
+
+<div class="panel">
+  <p>Nothing was changed. If you should be editing, log out and sign in
+  again with the editor password — it is the same box.</p>
+  <div class="actions">
+    <a class="btn" href="{{ base }}/logout">Log out and sign in again</a>
+    <a class="btn ghost" href="{{ base }}/constructs">Back to the constructs</a>
+  </div>
+</div>
+{% endblock %}

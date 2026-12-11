@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}{{ person.full_name }} — {{ site_name }}{% endblock %}
+{% block content %}
+
+<h1>{{ person.full_name }}</h1>
+<p class="lead">{% if person.position %}{{ person.position }}{% endif %}
+  {%- if person.years %}{% if person.position %} · {% endif %}{{ person.years }}{% endif %}
+  {%- if not person.here %} · <span class="pill">left the group</span>{% endif %}
+  · {{ constructs | length }} construct(s)
+  · <a href="{{ base }}/constructs?person={{ person.id }}">see them in the overview</a></p>
+
+{% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+{% if person.notes %}<div class="note">{{ person.notes }}</div>{% endif %}
+
+<h2>Projects</h2>
+<div class="panel">
+  {% if owned %}
+  <table>
+    <thead><tr><th>Code</th><th>Name</th><th>Worked on by</th>
+      <th class="num">Constructs</th></tr></thead>
+    <tbody>
+    {% for p in owned %}
+      <tr>
+        <td><a href="{{ base }}/projects/{{ p.code }}"><code>{{ p.code }}</code></a></td>
+        <td><a href="{{ base }}/projects/{{ p.code }}">{{ p.name }}</a></td>
+        <td class="small">
+          {#- filtered in the for itself, so loop.last is the last of the
+              others rather than the last owner, which left a comma
+              dangling when the person themselves came last -#}
+          {%- for o in p.owners if o.id != person.id %}<a href="{{ base }}/people/{{ o.id }}">{{ o.full_name }}</a>{% if not loop.last %}, {% endif %}{% else %}<span class="muted">nobody else</span>{% endfor -%}
+        </td>
+        <td class="num">{{ p.constructs | selectattr('deleted_at', 'none') | list | length }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">Not listed as an owner of any project.
+    {% if also %}Only on the ones below.{% endif %}</p>
+  {% endif %}
+
+  {% if also %}
+  {# A student usually makes constructs in a project someone else runs, so
+     these are worth showing: they are where this person's work actually
+     sits, whatever the owner field says. #}
+  <h4>Has made constructs in</h4>
+  <ul class="small">
+    {% for p in also %}
+    <li><a href="{{ base }}/projects/{{ p.code }}"><code>{{ p.code }}</code></a>
+      {{ p.name }}{% if p.owner_names %} — run by {{ p.owner_names }}{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</div>
+
+<h2>Constructs</h2>
+<div class="panel">
+  {% if constructs %}
+  <table>
+    <thead><tr><th>ID</th><th>Name</th><th>Project</th><th>Vector</th>
+      <th>Box</th><th>Verified</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for c in constructs %}
+      <tr>
+        <td><a href="{{ base }}/constructs/{{ c.identifier }}"><code>{{ c.identifier }}</code></a></td>
+        <td>{{ c.name }}</td>
+        <td class="small"><a href="{{ base }}/projects/{{ c.project.code }}">{{ c.project.code }}</a></td>
+        <td class="small">{{ c.vector_label }}</td>
+        <td class="small">{{ c.box or '—' }}</td>
+        <td><span class="pill verify-{{ c.verification_state }}">{{ c.verification_label }}</span></td>
+        <td><span class="pill {{ c.status }}">{{ c.status }}</span></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">No constructs are attributed to {{ person.full_name }} yet.
+  Constructs entered before the people list existed carry a typed name
+  instead; picking them in the dropdown on a construct links them here.</p>
+  {% endif %}
+</div>
+
+<h2>Record</h2>
+<details class="panel">
+  <summary><strong>Edit</strong></summary>
+  <form method="post" action="{{ base }}/people/{{ person.id }}/edit">
+    <div class="grid two">
+      <div>
+        <label for="full_name">Full name</label>
+        <input type="text" id="full_name" name="full_name"
+               value="{{ person.full_name }}" required>
+        <label for="position">Position</label>
+        <input type="text" id="position" name="position" value="{{ person.position }}">
+        <label for="notes">Notes</label>
+        <input type="text" id="notes" name="notes" value="{{ person.notes }}">
+      </div>
+      <div>
+        <label for="start_year">Started</label>
+        <input type="number" id="start_year" name="start_year" min="1950"
+               max="2100" step="1" value="{{ person.start_year or '' }}">
+        <label for="end_year">Left</label>
+        <input type="number" id="end_year" name="end_year" min="1950"
+               max="2100" step="1" value="{{ person.end_year or '' }}"
+               placeholder="leave empty if still here">
+        <div class="hint">An end year greys the name out in the lists and
+        sorts it below the people still here. Nothing is deleted.</div>
+      </div>
+    </div>
+    <div class="actions"><button type="submit">Save</button></div>
+  </form>
+</details>
+
+{% if not constructs and not owned %}
+<form method="post" action="{{ base }}/people/{{ person.id }}/delete"
+      onsubmit="return confirm('Remove {{ person.full_name }} from the list?')">
+  <button type="submit" class="ghost small">Delete this entry</button>
+  <span class="muted small">— possible because nothing points at it yet</span>
+</form>
+{% endif %}
+{% endblock %}

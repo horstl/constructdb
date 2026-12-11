@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: "If ConstructDB was useful in your work, please cite it as below."
+title: "ConstructDB: a self-hosted construct and sequence database for a cloning lab"
+abstract: >-
+  A web application that records cloning constructs and derives everything
+  it can from the sequences rather than asking anyone to type it. It
+  simulates Golden Gate and Gibson assemblies, locates the reading frame,
+  applies cleavage steps, computes protein properties, judges Sanger reads
+  against the expected sequence, and keeps a revertable history of every
+  change.
+type: software
+authors:
+  - family-names: Lechner
+    given-names: Horst
+    affiliation: Graz University of Technology
+    # Add your ORCID here and uncomment, so the citation resolves to you:
+    # orcid: "https://orcid.org/0000-0000-0000-0000"
+repository-code: "https://github.com/horstl/constructdb"
+license: MIT
+date-released: "2026-12-09"
+keywords:
+  - molecular cloning
+  - protein engineering
+  - Golden Gate
+  - Gibson assembly
+  - Sanger sequencing
+  - laboratory information management
+  - plasmid

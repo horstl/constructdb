@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}{{ p.code }} — {{ site_name }}{% endblock %}
+{% block content %}
+
+<h1>{{ p.code }} — {{ p.name }}</h1>
+<p class="lead">{% if p.owners %}Worked on by
+  {%- for o in p.owners %} <a href="{{ base }}/people/{{ o.id }}">{{ o.full_name }}</a>{% if not loop.last %},{% endif %}{% endfor %} ·
+  {% elif p.owner %}Worked on by {{ p.owner }} · {% endif %}
+  {% if p.description %}{{ p.description }} · {% endif %}
+  {{ constructs | length }} construct(s){% if n_designs %}, {{ n_designs }} distinct protein(s){% endif %}
+  · next identifier <code>{{ p.code }}-{{ '%04d' % (p.counter + 1) }}</code></p>
+
+{% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+
+<details class="panel">
+  <summary><strong>Edit this project</strong></summary>
+  <form method="post" action="{{ base }}/projects/{{ p.code }}/edit">
+    <div class="grid two">
+      <div>
+        <label for="name">Name</label>
+        <input type="text" id="name" name="name" value="{{ p.name }}" required>
+
+        <label for="new_code">Code</label>
+        <input type="text" id="new_code" name="new_code" value="{{ p.code }}"
+               maxlength="3" pattern="[A-Za-z]{3}"
+               style="text-transform:uppercase"
+               {% if not code_editable %}readonly{% endif %}>
+        <div class="hint">
+          {% if code_editable %}
+            No identifiers have been issued yet, so the code can still be
+            corrected.
+          {% else %}
+            Fixed: {{ p.counter }} identifier(s) beginning {{ p.code }}- have
+            been issued and are written on tubes. Changing the code would make
+            those labels point at nothing.
+          {% endif %}
+        </div>
+      </div>
+      <div>
+        <label for="owner_ids">Worked on by</label>
+        {% if people %}
+        <select id="owner_ids" name="owner_ids" multiple
+                size="{{ [people | length, 6] | min }}">
+          {% for person in people %}
+          <option value="{{ person.id }}"
+            {% if person in p.owners %}selected{% endif %}>{{ person.label }}</option>
+          {% endfor %}
+        </select>
+        <div class="hint">Hold ctrl (cmd on a Mac) to pick several.
+          {% if p.owner and not p.owners %}Entered before the people list
+          existed as “{{ p.owner }}”.{% endif %}</div>
+        {% else %}
+        <input type="text" id="owner" name="owner" value="{{ p.owner }}"
+               placeholder="who is running this campaign">
+        <div class="hint">Add people under
+          <a href="{{ base }}/people">People</a> to pick them from a list.</div>
+        {% endif %}
+        <label for="description">Description</label>
+        <textarea id="description" name="description" rows="3">{{ p.description }}</textarea>
+      </div>
+    </div>
+    <div class="actions"><button type="submit">Save</button></div>
+  </form>
+</details>
+
+{% if by_vector %}
+<div class="panel">
+  <h3>Vectors used</h3>
+  <table>
+    <thead><tr><th>Vector</th><th class="num">Constructs</th></tr></thead>
+    <tbody>
+    {% for name, n in by_vector.items() %}
+      <tr>
+        <td><a href="{{ base }}/constructs?project={{ p.code }}&vector={{ name | urlencode }}">{{ name }}</a></td>
+        <td class="num">{{ n }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<h2>Constructs</h2>
+<div class="panel">
+  {% if constructs %}
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th><th>Name</th><th>Protein</th><th>Vector</th>
+        <th class="num">Mature</th>
+        <th class="num">MW</th><th class="num">pI</th>
+        <th>Box</th><th>Verified</th><th>Same protein</th><th>Expression</th><th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for c in constructs %}
+      {% set m = c.properties.get('mature', {}) %}
+      <tr>
+        <td><a href="{{ base }}/constructs/{{ c.identifier }}"><code>{{ c.identifier }}</code></a></td>
+        <td class="clip" title="{{ c.name }}">{{ c.name }}
+          {%- if c.comment %}<div class="hint">{{ c.comment | truncate(70) }}</div>{% endif %}</td>
+        <td>{% if c.origin_label %}<span class="pill origin-{{ c.protein_origin }}">{{ c.origin_label }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td class="small">{{ c.vector_label }}</td>
+        <td class="num">{{ m.get('length', '—') }}</td>
+        <td class="num">{{ '%.1f' % (m.get('mw') / 1000) ~ ' kDa' if m.get('mw') else '—' }}</td>
+        <td class="num">{{ m.get('pi', {}).get('IPC2_protein', '—') }}</td>
+        <td class="small clip">
+          {%- if c.box_ref %}<a href="{{ base }}/boxes/{{ c.box_ref.id }}"
+            title="{{ c.box_ref.location }}">{{ c.box_ref.name }}</a>
+          {%- elif c.box %}{{ c.box }}{% else %}<span class="muted">—</span>{% endif %}
+        </td>
+        <td><span class="pill verify-{{ c.verification_state }}">{{ c.verification_label }}</span></td>
+        <td class="small clip">
+          {#- a long list of siblings is the other thing that doubles a
+              row's height; the construct's own page lists them all -#}
+          {%- for s in c.siblings[:2] %}<a href="{{ base }}/constructs/{{ s.identifier }}">{{ s.identifier }}</a>{% if not loop.last %}, {% endif %}{% else %}<span class="muted">—</span>{% endfor -%}
+          {%- if c.siblings | length > 2 %} <a href="{{ base }}/constructs/{{ c.identifier }}" title="{{ c.siblings | map(attribute='identifier') | join(', ') }}">+{{ c.siblings | length - 2 }}</a>{% endif -%}
+        </td>
+        <td class="small">
+          {%- if c.expressions -%}
+            {{ c.expressions | length }} run(s){% set best = c.expressions | map(attribute='outcome') | select | list %}{% if best %}, {{ best[-1] }}{% endif %}
+          {%- else %}<span class="muted">—</span>{% endif -%}
+        </td>
+        <td><span class="pill {{ c.status }}">{{ c.status }}</span></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">No constructs in this project yet.
+    <a href="{{ base }}/constructs/new">Add one</a>.</p>
+  {% endif %}
+</div>
+
+<div class="actions">
+  <a class="btn ghost" href="{{ base }}/constructs?project={{ p.code }}">Open in the construct list</a>
+  <a class="btn ghost" href="{{ base }}/projects">All projects</a>
+  {% if n_trashed %}
+  <a class="btn ghost" href="{{ base }}/trash">{{ n_trashed }} deleted construct(s) in the trash</a>
+  {% endif %}
+</div>
+{% endblock %}

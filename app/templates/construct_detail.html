@@ -1,0 +1,711 @@
+{% extends "base.html" %}
+{% macro proptable(p) %}
+<dl class="props">
+  <dt>Length</dt><dd>{{ p.length }} aa</dd>
+  {# The mass without the initiator methionine sits in brackets rather
+     than replacing the number: the sequence above is what the gene says,
+     the excision is a prediction about the population, and only the mass
+     is affected by it at all. #}
+  <dt>MW</dt><dd>{{ '%.1f' % p.mw }} Da ({{ '%.2f' % (p.mw / 1000) }} kDa)
+    {%- if p.mw_met_removed %}<br><span class="muted small">{{ '%.1f' % p.mw_met_removed }} Da without the initiator Met</span>{% endif %}</dd>
+  <dt>MW monoisotopic</dt><dd>{{ p.mw_monoisotopic }} Da
+    {%- if p.mw_monoisotopic_met_removed %}<br><span class="muted small">{{ p.mw_monoisotopic_met_removed }} Da without the initiator Met</span>{% endif %}</dd>
+  {% for name in pi_sets_shown %}{% if p.pi.get(name) is not none %}
+  <dt>pI, {{ 'ExPASy (Bjellqvist)' if name == 'Bjellqvist' else 'IPC2' }}</dt>
+  <dd>{{ p.pi.get(name) }}</dd>
+  {% endif %}{% endfor %}
+  <dt>Charge at pH {{ p.charge_ph }}</dt><dd>{{ p.charge_at_ph7 }}</dd>
+  <dt>&epsilon;<sub>280</sub> reduced</dt><dd>{{ p.ext_reduced }} M<sup>-1</sup>cm<sup>-1</sup></dd>
+  <dt>&epsilon;<sub>280</sub> cystines</dt><dd>{{ p.ext_oxidised }} M<sup>-1</sup>cm<sup>-1</sup></dd>
+  <dt>A<sub>280</sub> at 1 mg/mL</dt><dd>{{ p.a280_reduced }} (reduced), {{ p.a280_oxidised }} (cystines)</dd>
+  <dt>GRAVY</dt><dd>{{ p.gravy }}</dd>
+  <dt>Instability index</dt><dd>{{ p.instability_index }}</dd>
+  <dt>Aromaticity</dt><dd>{{ p.aromaticity }}</dd>
+  <dt>Cys / Met</dt><dd>{{ p.n_cys }} / {{ p.n_met }}</dd>
+</dl>
+{% if p.met_note %}<p class="hint">{{ p.met_note }}</p>{% endif %}
+{% if p.warnings %}{% for w in p.warnings %}<div class="alert warn small">{{ w }}</div>{% endfor %}{% endif %}
+{% endmacro %}
+
+{% block title %}{{ c.identifier }} — {{ site_name }}{% endblock %}
+{% block content %}
+
+<h1><a class="crumb" href="{{ base }}/projects/{{ c.project.code }}"
+       title="{{ c.project.name }} — every construct in this project">{{ c.project.code }}</a><span
+      class="crumb-sep">/</span>{{ c.identifier }}
+  {% if c.origin_label %}<span class="pill origin-{{ c.protein_origin }}">{{ c.origin_label }}</span>{% endif %}
+  <span class="pill {{ c.status }}">{{ c.status }}</span>
+  <span class="pill verify-{{ c.verification_state }}">{{ c.verification_label }}</span>
+</h1>
+{% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+<p class="lead">{{ c.name or 'unnamed' }} · {{ c.vector_label }} ·
+  {% if c.from_plasmid %}uploaded as a finished plasmid{% elif c.vector.method == 'golden_gate' %}Golden Gate ({{ c.cassettes | map(attribute='enzyme') | select | unique | join(', ') or c.vector.enzyme }}){% else %}Gibson{% endif %} ·
+  <a href="{{ base }}/projects/{{ c.project.code }}">{{ c.project.name }}</a>{% if c.project.owner %}, {{ c.project.owner }}{% endif %}</p>
+
+{# The paper a construct came out of is often the reason someone opened
+   the page, and it was at the very bottom of the record, under the
+   sequence and the properties. Up here it is the first thing in reach.
+   The citation carries the link where there is one, because "Tripp et
+   al., Nature 2025" tells you whether it is the paper you wanted and a
+   bare DOI does not. #}
+{% if c.publications %}
+<div class="paper">
+  <span class="paper-tag">{{ 'Paper' if c.publications | length == 1 else 'Papers' }}</span>
+  <ul>
+    {% for pub in c.publications %}
+    <li>
+      {% if pub.doi %}
+        <a href="https://doi.org/{{ pub.doi }}" target="_blank"
+           rel="noreferrer">{{ pub.citation or pub.doi }}</a>
+        {%- if pub.citation %} <span class="muted small">doi:{{ pub.doi }}</span>{% endif %}
+      {% else %}
+        {{ pub.citation }}
+        <span class="muted small">no DOI yet</span>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+{% if c.is_multi_cassette %}
+{# Two genes went into this plasmid in one reaction, so the page shows one
+   protein at a time. The tabs sit here, under the headline, because the
+   first thing to establish is which of them you are reading about. #}
+<div class="cassette-tabs" role="tablist">
+  <span class="small muted">Two cassettes in this plasmid:</span>
+  {% for k in c.cassettes %}
+  <button type="button" role="tab" class="cassette-tab{% if loop.first %} active{% endif %}"
+          data-cassette-tab="{{ k.position }}"
+          aria-selected="{{ 'true' if loop.first else 'false' }}">
+    {{ k.label }}
+    <span class="muted small">{% if k.enzyme %}{{ k.enzyme }}, {% endif %}{{ k.length }} aa</span>
+  </button>
+  {% endfor %}
+</div>
+{% endif %}
+
+
+{% if c.is_deleted %}
+<div class="alert warn">
+  <strong>In the trash.</strong>
+  Deleted {{ c.deleted_at.strftime('%Y-%m-%d') if c.deleted_at }}{% if c.deleted_by %} by {{ c.deleted_by }}{% endif %}{% if c.delete_reason %} — {{ c.delete_reason }}{% endif %}.
+  {% if days_left == 0 %}
+    It is now older than the {{ retention_days }}-day retention period and the next purge will remove it.
+  {% else %}
+    The next purge after {{ days_left }} more day(s) will remove it.
+  {% endif %}
+  Restoring recomputes it against the current vector definition.
+</div>
+<div class="actions">
+  <form method="post" action="{{ base }}/trash/{{ c.identifier }}/restore">
+    <button type="submit">Restore</button>
+  </form>
+  <a class="btn ghost" href="{{ base }}/trash">Back to trash</a>
+</div>
+{% endif %}
+
+
+
+{% for m in c.messages %}
+<div class="alert {{ 'err' if c.status == 'error' else 'warn' }}">{{ m }}</div>
+{% endfor %}
+
+{% if c.notes %}
+<div class="note small">
+  {% for n in c.notes %}<div>{{ n }}</div>{% endfor %}
+</div>
+{% endif %}
+
+
+
+
+{% if editable() %}
+<div class="actions">
+  <a class="btn" href="{{ base }}/constructs/{{ c.identifier }}/genbank">Download GenBank map</a>
+  <a class="btn ghost" href="{{ base }}/constructs/{{ c.identifier }}/fasta?what=mature">Mature protein FASTA</a>
+  <a class="btn ghost" href="{{ base }}/constructs/{{ c.identifier }}/fasta?what=plasmid">Plasmid FASTA</a>
+  <form method="post" action="{{ base }}/constructs/{{ c.identifier }}/rebuild" style="display:inline">
+    <button type="submit" class="ghost">Recompute</button>
+  </form>
+</div>
+{% endif %}
+
+{% set multi = c.is_multi_cassette %}
+{% for k in c.cassettes %}
+  {% with only = not multi, loop_first = loop.first %}
+    {% include "_cassette.html" %}
+  {% endwith %}
+{% endfor %}
+
+{% include "_structures.html" %}
+
+<h2>Expression</h2>
+<div class="panel">
+  {% if c.expressions %}
+  <table>
+    <thead><tr><th>Date</th><th>Host / strain</th><th>Conditions</th><th>Outcome</th>
+      <th class="num">Yield (mg/L)</th><th>By</th><th>Notes</th></tr></thead>
+    <tbody>
+    {% for r in c.expressions %}
+      <tr>
+        <td class="small">{{ r.performed_on }}</td>
+        <td class="small">{{ r.host }}{% if r.strain %} / {{ r.strain }}{% endif %}</td>
+        <td class="small">{{ r.medium }}{% if r.induction %}, {{ r.induction }}{% endif %}{% if r.temperature_c %}, {{ r.temperature_c }} °C{% endif %}{% if r.duration_h %}, {{ r.duration_h }} h{% endif %}</td>
+        <td class="small">{{ r.outcome }}{% if r.soluble_fraction %} ({{ r.soluble_fraction }}){% endif %}</td>
+        <td class="num">{{ r.yield_mg_per_l if r.yield_mg_per_l is not none else '—' }}</td>
+        <td class="small">{{ r.performed_by }}</td>
+        <td class="small">{{ r.notes }}{% if r.elabftw_url %} <a href="{{ r.elabftw_url }}">eLabFTW</a>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">No expression recorded yet.</p>
+  {% endif %}
+
+  {% if editable() %}
+  <details>
+    <summary class="small muted">Record an expression run</summary>
+    <form method="post" action="{{ base }}/constructs/{{ c.identifier }}/expression">
+      <div class="grid three">
+        <div><label>Host</label><select name="host">{% for h in hosts %}<option>{{ h }}</option>{% endfor %}</select></div>
+        <div><label>Strain</label><input type="text" name="strain" placeholder="BL21(DE3)"></div>
+        <div><label>Medium</label><input type="text" name="medium" placeholder="TB"></div>
+        <div><label>Induction</label><input type="text" name="induction" placeholder="0.5 mM IPTG at OD 0.8"></div>
+        <div><label>Temperature (°C)</label><input type="text" name="temperature_c"></div>
+        <div><label>Duration (h)</label><input type="text" name="duration_h"></div>
+        <div><label>Scale (mL)</label><input type="text" name="scale_ml"></div>
+        <div><label>Outcome</label><select name="outcome">{% for o in outcomes %}<option>{{ o }}</option>{% endfor %}</select></div>
+        <div><label>Yield (mg/L)</label><input type="text" name="yield_mg_per_l"></div>
+        <div><label>Soluble fraction</label><input type="text" name="soluble_fraction" placeholder="soluble / inclusion bodies"></div>
+        <div><label>Purity (%)</label><input type="text" name="purity_pct"></div>
+        <div><label>Performed by</label><input type="text" name="performed_by"></div>
+        <div><label>Date</label><input type="date" name="performed_on"></div>
+        <div><label>eLabFTW link</label><input type="text" name="elabftw_url"></div>
+      </div>
+      <label>Notes</label><textarea name="notes" rows="2"></textarea>
+      <div class="actions"><button type="submit">Add record</button></div>
+    </form>
+  </details>
+  {% endif %}
+</div>
+
+
+{% if c.assembled_sequence %}
+<h2>Map</h2>
+<div class="panel">
+  <div class="plasmid-map" id="map-{{ c.identifier }}"
+       style="min-height: 520px"
+       data-url="{{ base }}/constructs/{{ c.identifier }}/genbank"
+       data-name="{{ c.identifier }}"></div>
+  <div class="viewer-controls small">
+    <button type="button" class="ghost active" data-map="circular">Circular</button>
+    <button type="button" class="ghost" data-map="linear">Linear</button>
+    <button type="button" class="ghost" data-map="primers">Show primers</button>
+    <a class="btn ghost" href="{{ base }}/constructs/{{ c.identifier }}/genbank">Download GenBank map</a>
+    <span class="muted">drawn from the same file the download gives you</span>
+  </div>
+</div>
+{% endif %}
+
+{# The sequences belong with the map: both are the plasmid itself rather
+   than the protein, and the raw text is what you copy out after looking
+   at the map. #}
+{% if multi %}
+{# Two cassettes share one plasmid, so its sequence is shown once here
+   rather than inside either tab. With a single cassette it stays in that
+   cassette's own block, where it has always been. #}
+<h2>Sequences — the plasmid</h2>
+<div class="panel">
+  <details class="seqfold"><summary>Assembled plasmid, {{ c.assembled_sequence | length }} bp</summary>
+    <pre class="seq">{{ c.assembled_sequence }}</pre></details>
+</div>
+{% endif %}
+{% for k in c.cassettes %}
+  {% with only = not multi, loop_first = loop.first %}
+    {% include "_cassette_sequences.html" %}
+  {% endwith %}
+{% endfor %}
+
+{% include "_sequencing.html" %}
+
+{% if c.siblings or c.all_related or c.mature_protein %}
+<h2>Linked constructs</h2>
+<div class="panel">
+  {% if c.siblings %}
+    <h3>Same protein</h3>
+    <table>
+      <thead><tr><th>ID</th><th>Name</th><th>Vector</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for s in c.siblings %}
+        <tr>
+          <td><a href="{{ base }}/constructs/{{ s.identifier }}"><code>{{ s.identifier }}</code></a></td>
+          <td>{{ s.name }}</td><td class="small">{{ s.vector.name }}</td>
+          <td><span class="pill {{ s.status }}">{{ s.status }}</span></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p class="hint">Linked automatically: these encode a byte-identical mature protein.</p>
+  {% endif %}
+
+  {% if c.all_related %}
+    <h3>Manually linked</h3>
+    <table>
+      <tbody>
+      {% for r in c.all_related %}
+        <tr>
+          <td><a href="{{ base }}/constructs/{{ r.identifier }}"><code>{{ r.identifier }}</code></a></td>
+          <td>{{ r.name }}</td><td class="small">{{ r.vector.name }}</td>
+          <td style="width:1%">
+            <form method="post" action="{{ base }}/constructs/{{ c.identifier }}/unlink">
+              <input type="hidden" name="other" value="{{ r.identifier }}">
+              <button type="submit" class="ghost small">Unlink</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+
+  {% if c.mature_protein %}
+  {# "Same protein" above is an exact match and so says nothing about
+     the variants. This is the other half of the same question. #}
+  <h3>Similar proteins</h3>
+  <p>{% if c.siblings %}Those are byte-identical.{% else %}Nothing here
+    encodes an identical protein.{% endif %}
+    A local alignment finds the ones that are merely close — a point
+    mutant, a truncation, the same protein in a different fusion.</p>
+  <p><a class="btn" href="{{ base }}/similar?source={{ c.identifier }}">Find
+    similar proteins</a></p>
+  {% endif %}
+</div>
+{% endif %}
+
+
+
+{# Publications live inside the record rather than beside it: both are
+   provenance, and a construct with no paper attached is the normal
+   case, so a heading of its own was an empty section on most pages. #}
+<h2>Record</h2>
+<div class="panel">
+  {% if c.publications %}
+  <h3>Publications</h3>
+  <table>
+    <tbody>
+    {% for pub in c.publications %}
+      <tr>
+        <td>
+          {% if pub.doi %}
+            <a href="https://doi.org/{{ pub.doi }}" rel="noopener"><code>{{ pub.doi }}</code></a>
+          {% endif %}
+          {% if pub.citation %}<div class="small">{{ pub.citation }}</div>{% endif %}
+        </td>
+        {% if editable() %}
+        <td style="width:1%">
+          <form method="post" action="{{ base }}/constructs/{{ c.identifier }}/publications/{{ loop.index0 }}/remove">
+            <button type="submit" class="ghost small">Remove</button>
+          </form>
+        </td>
+        {% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  {% if not editable() %}
+  <dl class="props">
+    <dt>Name</dt><dd>{{ c.name or '—' }}</dd>
+    <dt>Comment</dt><dd>{{ c.comment or '—' }}</dd>
+    <dt>Expression notes</dt><dd>{{ c.expression_notes or '—' }}</dd>
+    <dt>eLabFTW</dt><dd>{% if c.elabftw_url %}<a href="{{ c.elabftw_url }}">{{ c.elabftw_url }}</a>{% else %}—{% endif %}</dd>
+    <dt>Benchling</dt><dd>{% if c.benchling_url %}<a href="{{ c.benchling_url }}">{{ c.benchling_url }}</a>{% else %}—{% endif %}</dd>
+    <dt>Ordered from</dt><dd>{{ c.ordered_from or '—' }}</dd>
+    <dt>Order date</dt><dd>{{ c.order_date or '—' }}</dd>
+    <dt>Entered by</dt><dd>{% if c.person %}<a href="{{ base }}/people/{{ c.person.id }}">{{ c.person.full_name }}</a>{% if c.person.position %} <span class="muted small">{{ c.person.position }}</span>{% endif %}{% else %}{{ c.created_by or '—' }}{% endif %}</dd>
+    <dt>Created</dt><dd>{{ c.created_at.strftime('%Y-%m-%d %H:%M') if c.created_at }}</dd>
+  </dl>
+  {% else %}
+  <form method="post" action="{{ base }}/constructs/{{ c.identifier }}/edit">
+    <div class="grid two">
+      <div>
+        <label>Name</label><input type="text" name="name" value="{{ c.name }}">
+        <label>Comment</label><textarea name="comment" rows="4">{{ c.comment }}</textarea>
+        <label>Expression notes (free text)</label>
+        <textarea name="expression_notes" rows="3">{{ c.expression_notes }}</textarea>
+
+        {# A fact about the protein, so it belongs with the other facts
+           rather than behind a form that asks for an insert and a
+           vector — which an uploaded plasmid has not got, leaving a box
+           ticked wrongly at upload stuck that way for good. #}
+        <input type="hidden" name="origin_field" value="1">
+        <label class="check">
+          <input type="checkbox" name="designed" value="1"
+                 {% if c.protein_origin == 'designed' %}checked{% endif %}>
+          Designed protein
+        </label>
+        <div class="hint">Tick for a design — de novo, scaffolded or
+        engineered. Leave it clear for a native or wild-type sequence.</div>
+      </div>
+      <div>
+        {# the field and the link itself: typing a URL into a box you
+           then cannot click is a small daily annoyance #}
+        <label>eLabFTW link</label><input type="text" name="elabftw_url" value="{{ c.elabftw_url }}">
+        {% if c.elabftw_url %}<div class="hint"><a href="{{ c.elabftw_url }}" target="_blank" rel="noreferrer">open the notebook entry</a></div>{% endif %}
+        <label>Benchling link</label><input type="text" name="benchling_url" value="{{ c.benchling_url }}"
+               placeholder="https://benchling.com/…">
+        {# Part of the record, saved by the same button as everything
+           else. It was a form of its own with its own Add, which made
+           attaching a paper look like a separate undertaking. Filled in
+           and saved, it joins the list above and the fields clear. #}
+        <label>Publication — DOI</label>
+        <input type="text" name="doi" placeholder="10.1038/s41586-025-01234-5">
+        <label>Publication — citation or note</label>
+        <input type="text" name="citation"
+               placeholder="Lechner et al. 2026, Fig. 3b — or a preprint with no DOI yet">
+        <div class="hint">Added to the list above when you save. A pasted
+        doi.org link is fine; a preprint with no DOI can be recorded as a
+        citation on its own.</div>
+        {% if c.benchling_url %}<div class="hint"><a href="{{ c.benchling_url }}" target="_blank" rel="noreferrer">open in Benchling</a></div>{% endif %}
+        {% with typed = c.box, selected_id = c.box_id %}
+          {% include "_box_field.html" %}
+        {% endwith %}
+        {% if c.box_ref %}<div class="hint"><a href="{{ base }}/boxes/{{ c.box_ref.id }}">{{ c.box_ref.name }}</a>{% if c.box_ref.location %} — {{ c.box_ref.location }}{% endif %}</div>{% endif %}
+        <label>Ordered from</label><input type="text" name="ordered_from" value="{{ c.ordered_from }}">
+        <label>Order date</label><input type="text" name="order_date" value="{{ c.order_date }}">
+        {% with typed = c.created_by, selected_id = c.person_id %}
+          {% include "_person_field.html" %}
+        {% endwith %}
+        <dl class="props" style="margin-top:1rem">
+          <dt>Created</dt><dd>{{ c.created_at.strftime('%Y-%m-%d %H:%M') if c.created_at }}</dd>
+          <dt>Updated</dt><dd>{{ c.updated_at.strftime('%Y-%m-%d %H:%M') if c.updated_at }}</dd>
+        </dl>
+      </div>
+    </div>
+    <div class="actions"><button type="submit">Save</button></div>
+  </form>
+  {% endif %}
+</div>
+
+{% if not editable() %}
+<details class="panel">
+  <summary class="small muted">Remove permanently, now</summary>
+  <p class="small">This deletes the record and every expression entry
+  attached to it, immediately and irreversibly, without waiting for the
+  retention period. Normally there is no reason to do this: leave it in the
+  trash and the purge job will remove it in due course.</p>
+  <form method="post" action="{{ base }}/trash/{{ c.identifier }}/purge">
+    <label for="confirm">Type <code>{{ c.identifier }}</code> to confirm</label>
+    <input type="text" id="confirm" name="confirm" autocomplete="off">
+    <div class="actions"><button type="submit" class="ghost">Remove permanently</button></div>
+  </form>
+</details>
+{% endif %}
+
+<h2>Change history</h2>
+<div class="panel">
+  {% if c.history %}
+  <table>
+    <thead><tr><th>When</th><th>Change</th><th>By</th><th>Reason</th></tr></thead>
+    <tbody>
+    {% for h in c.history %}
+      <tr>
+        <td class="small">{{ h.at }}</td>
+        <td class="small">{{ h.what }}</td>
+        <td class="small">{{ h.who or '—' }}</td>
+        <td class="small">{{ h.why or '—' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="hint">What somebody wrote down at the time, for the changes
+  that came with a reason.</p>
+  {% else %}
+  <p class="muted">Nobody has recorded a reason for a change to this
+  construct.</p>
+  {% endif %}
+
+  {# The notes above are what people chose to write. The versions are
+     taken whether anybody writes anything or not, which is the half
+     that is there when it is needed. #}
+  <p>Separately, every save is kept as a version that can be looked at
+    and put back, for {{ (revision_days / 30) | round | int }} months.
+    <a class="btn ghost" href="{{ base }}/constructs/{{ c.identifier }}/history">Versions</a></p>
+</div>
+
+<h2>Editing</h2>
+<p class="lead small">Everything that changes this construct, kept together
+at the end so the record reads first.</p>
+
+{% if editable() %}
+<h2>Related constructs</h2>
+<div class="panel">
+  <form method="post" action="{{ base }}/constructs/{{ c.identifier }}/link" class="filters">
+    <div>
+      <label for="other">Link to another construct (variants, truncations, codon variants)</label>
+      <select id="other" name="other" required>
+        <option value="">Select…</option>
+        {% for o in all_constructs %}{% if o.id != c.id %}
+          <option value="{{ o.identifier }}">{{ o.identifier }} — {{ o.name or 'unnamed' }} ({{ o.vector_label }})</option>
+        {% endif %}{% endfor %}
+      </select>
+    </div>
+    <div style="flex:0"><button type="submit">Link</button></div>
+  </form>
+</div>
+{% endif %}
+
+{% if orf_options and editable() %}
+<details class="panel" {% if c.orf_start is none or c.status != 'ok' %}open{% endif %}>
+  <summary><strong>Expression cassette</strong>
+    <span class="muted small">— which reading frame is expressed, and what is cleaved off</span>
+  </summary>
+  <p class="small">{% if c.from_plasmid %}This plasmid was uploaded whole,
+  so there is no vector definition to take this from.{% else %}This
+  construct was assembled into {{ c.vector_label }}, which normally supplies
+  the reading frame through its anchor. Choose one here when the anchor
+  cannot: an insert carrying its own tag and start codon leaves two
+  cassettes in the product, and no anchor is unique then.{% endif %}
+  Everything below is recomputed when you save.</p>
+  <form method="post" action="{{ base }}/constructs/{{ c.identifier }}/cassette">
+    <label>Reading frame</label>
+    {% if orf_options %}
+    <table>
+      <thead><tr><th></th><th class="num">Length</th><th class="num">Starts at</th><th>Strand</th><th>Source</th><th>First residues</th></tr></thead>
+      <tbody>
+      {% for o in orf_options %}
+        <tr>
+          <td><input type="radio" name="orf" value="{{ o.key }}"
+                     {% if o.start == c.orf_start and o.strand == c.orf_strand %}checked{% endif %}></td>
+          <td class="num">{{ o.length_aa }} aa</td>
+          <td class="num">{{ o.start + 1 }}</td>
+          <td class="small">{{ 'forward' if o.strand == 1 else 'reverse' }}</td>
+          <td class="small">{{ o.label or o.source }}</td>
+          <td class="small mono">{{ o.protein[:28] }}…</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <div class="hint">An annotated CDS is listed first and chosen by
+    default. A plasmid also contains its resistance marker and often lacI,
+    so the longest reading frame is not always the one you want.</div>
+    {% else %}
+    <div class="alert warn">No reading frame of at least 60 codons was found
+    in this sequence.</div>
+    {% endif %}
+
+    {% if c.from_plasmid %}
+    <label for="backbone_id">Backbone</label>
+    <select id="backbone_id" name="backbone_id">
+      <option value="0">— not one of our vectors —</option>
+      {% for v in backbone_options %}
+      <option value="{{ v.id }}"{% if c.backbone and c.backbone.id == v.id %} selected{% endif %}>{{ v.name }}</option>
+      {% endfor %}
+    </select>
+    <div class="hint">Which of the lab's vectors this plasmid is built on,
+    if any. It is then listed under that vector rather than as an
+    anonymous uploaded plasmid, and the sequence is checked against it.</div>
+    {% include "_cleavage.html" %}
+    {% else %}
+    <p class="hint">Cleavage comes from the vector {{ c.vector_label }} and is
+    not set here.</p>
+    {% if c.orf_start is not none %}
+    <label class="check"><input type="radio" name="orf" value="anchor">
+      <span>Go back to using the vector's anchor</span></label>
+    {% endif %}
+    {% endif %}
+    <div class="actions"><button type="submit">Save and recompute</button></div>
+  </form>
+</details>
+{% endif %}
+
+{% if editable() and c.from_plasmid %}
+<details class="panel" {% if c.status == 'error' %}open{% endif %}>
+  <summary><strong>Replace this plasmid</strong>
+    <span class="muted small">— a corrected file or annotation, keeping the record</span>
+  </summary>
+  <p class="small">Use this when the file that was uploaded was wrong: a
+  bad annotation, or the wrong version. The identifier
+  {{ c.identifier }} stays the same, because it is already on a tube, and
+  so does everything hanging off it — the sequencing reads, the structure
+  models, the expression records and the history.</p>
+  <p class="small">The reading frame is chosen again from the new
+  annotation rather than carried over, since a position in the old
+  sequence means nothing in the new one. The sequencing reads are judged
+  again against the new sequence: their verdicts were about the old one.
+  Check the reading frame afterwards under <em>Reading frame and
+  processing</em>.</p>
+  <form method="post" enctype="multipart/form-data"
+        action="{{ base }}/constructs/{{ c.identifier }}/replace">
+    <div class="grid two">
+      <div>
+        <label for="replacement_file">Corrected plasmid file</label>
+        <input type="file" id="replacement_file" name="plasmid_file"
+               accept=".gb,.gbk,.genbank,.ape,.fa,.fasta,.seq,.txt">
+        <div class="hint">GenBank or FASTA. A GenBank file also replaces
+        the annotation and the map.</div>
+
+        <label for="replacement_sequence">…or paste the sequence</label>
+        <textarea id="replacement_sequence" name="sequence" class="seq"
+                  rows="6"
+                  placeholder="only needed if you are not uploading a file"></textarea>
+
+        <label for="replacement_topology">Topology</label>
+        <select id="replacement_topology" name="topology">
+          <option value="">Keep {{ 'circular' if c.is_circular else 'linear' }}, or take it from the file</option>
+          <option value="circular">Circular</option>
+          <option value="linear">Linear</option>
+        </select>
+      </div>
+      <div>
+        <label for="replace_by">Your name</label>
+        <input type="text" id="replace_by" name="changed_by">
+        <label for="replace_why">Why</label>
+        <textarea id="replace_why" name="why" rows="3"
+                  placeholder="e.g. the CDS was annotated on the wrong strand"></textarea>
+        <div class="hint">Recorded in the change history, and kept with the
+        version so the old plasmid can be read and put back.</div>
+      </div>
+    </div>
+    <div class="actions"><button type="submit">Replace and recompute</button></div>
+  </form>
+</details>
+{% endif %}
+
+{% if editable() and not c.from_plasmid %}
+<details class="panel" {% if c.status == 'error' %}open{% endif %}>
+  <summary><strong>Correct this construct</strong>
+    <span class="muted small">— change the ordered sequence or the vector and reassemble</span>
+  </summary>
+  <p class="small">Use this when something was entered wrongly. The
+  identifier {{ c.identifier }} stays the same, because it is already on a
+  tube; everything derived from the sequence is recomputed, and the change
+  is recorded below.</p>
+  <form method="post" action="{{ base }}/constructs/{{ c.identifier }}/correct">
+    <div class="grid two">
+      <div>
+        <label for="insert_sequence">Ordered insert sequence</label>
+        <textarea id="insert_sequence" name="insert_sequence" class="seq"
+                  rows="10" required>{{ c.insert_sequence }}</textarea>
+        <div class="hint">Include the Type IIS sites and overhangs, or the
+        Gibson homology arms, exactly as ordered.</div>
+
+        {% set second = c.cassettes[1] if c.is_multi_cassette else none %}
+        {% if second or (c.vector and c.vector.is_multi_site) %}
+        <label for="insert_sequence2">Second insert
+          <span class="muted small">— {{ c.vector.sites[1].label if c.vector.sites | length > 1 else 'second cassette' }}</span></label>
+        <textarea id="insert_sequence2" name="insert_sequence2" class="seq"
+                  rows="8">{{ second.insert_sequence if second else '' }}</textarea>
+        <div class="hint">Both inserts go in together, each to the site its
+        overhangs fit. Empty this box to fill the first site only; the
+        second cassette and its protein are then removed from this
+        construct.</div>
+        {% endif %}
+      </div>
+      <div>
+        <label for="name">Name</label>
+        <input type="text" id="name" name="name" value="{{ c.name }}">
+
+        <label for="vector_id">Vector</label>
+        <select id="vector_id" name="vector_id" required>
+          {% for v in vectors %}
+            <option value="{{ v.id }}" {% if v.id == c.vector_id %}selected{% endif %}>
+              {{ v.name }} — {{ 'Golden Gate / ' ~ v.enzyme if v.method == 'golden_gate' else 'Gibson' }}
+              {%- if v.id == c.vector_id %} (current){% endif %}
+            </option>
+          {% endfor %}
+        </select>
+
+        <label class="check">
+          <input type="checkbox" name="designed" value="1"
+                 {% if c.protein_origin == 'designed' %}checked{% endif %}>
+          Designed protein
+        </label>
+
+        <label for="changed_by">Your name</label>
+        <input type="text" id="changed_by" name="changed_by">
+
+        <label for="why">What was wrong</label>
+        <input type="text" id="why" name="why"
+               placeholder="pasted the wrong oligo, vector mixed up, …">
+      </div>
+    </div>
+    <div class="actions"><button type="submit">Save and reassemble</button></div>
+  </form>
+</details>
+{% endif %}
+
+{% if editable() %}
+<details class="panel">
+  <summary><strong>Change the identifier</strong>
+    <span class="muted small">— for a construct that already had a number before it was entered here</span>
+  </summary>
+  <p class="small">{{ c.identifier }} was allocated automatically. If this
+  construct already has a number written on a tube from before, put that
+  number here instead. It must be free: an identifier is never reused, not
+  even one belonging to a construct in the trash. The project's counter
+  moves up if it needs to, so nothing allocated later can collide with
+  this.</p>
+  <form method="post" action="{{ base }}/constructs/{{ c.identifier }}/identifier">
+    <div class="grid two">
+      <div>
+        <label for="identifier">New identifier</label>
+        <input type="text" id="identifier" name="identifier"
+               value="{{ c.identifier }}" required
+               placeholder="{{ c.project.code }}-0007, or just 7">
+        <div class="hint">Either the whole identifier or just the number;
+        it is filed under {{ c.project.code }} either way.</div>
+      </div>
+      <div>
+        <label for="changed_by">Your name</label>
+        <input type="text" id="changed_by" name="changed_by">
+
+        <label for="why">Why</label>
+        <input type="text" id="why" name="why"
+               placeholder="entered from the old freezer list">
+      </div>
+    </div>
+    <div class="actions"><button type="submit">Change the identifier</button></div>
+  </form>
+</details>
+{% endif %}
+
+{% if editable() %}
+<details class="panel">
+  <summary class="small muted">Delete this construct</summary>
+  <p class="small">It goes to the trash and can be restored. Nothing is
+  removed until the purge job runs, and only after {{ retention_days }} days.
+  The identifier {{ c.identifier }} is retired either way and will never be
+  reused.</p>
+  <form method="post" action="{{ base }}/constructs/{{ c.identifier }}/delete">
+    <div class="grid two">
+      <div><label>Your name</label><input type="text" name="deleted_by"></div>
+      <div><label>Reason (optional)</label><input type="text" name="reason"
+           placeholder="ordered in error, superseded by PET-0042, …"></div>
+    </div>
+    <div class="actions"><button type="submit" class="ghost">Move to trash</button></div>
+  </form>
+</details>
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+{% if c.assembled_sequence %}
+<script src="{{ base }}/static/seqviz.min.js?v={{ asset_version }}"></script>
+<script src="{{ base }}/static/map.js?v={{ asset_version }}"></script>
+{% endif %}
+{% if c.structures %}
+<script src="{{ base }}/static/3Dmol-min.js?v={{ asset_version }}"></script>
+<script src="{{ base }}/static/viewer.js?v={{ asset_version }}"></script>
+{% endif %}
+{% if c.reads %}
+<script src="{{ base }}/static/trace.js?v={{ asset_version }}"></script>
+{% endif %}
+{% if c.is_multi_cassette %}
+<script src="{{ base }}/static/cassettes.js?v={{ asset_version }}"></script>
+{% endif %}
+{% endblock %}

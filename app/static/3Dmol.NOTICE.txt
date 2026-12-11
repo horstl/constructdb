@@ -1,0 +1,22 @@
+3Dmol.js 2.5.5 (BSD-3-Clause), from https://www.npmjs.com/package/3dmol
+https://github.com/3dmol/3Dmol.js
+
+The bundle is the published one, byte for byte, with no local changes.
+Verified against the npm package:
+    sha256  f7cc78921ae72e7623e89cdd111434f58c2efddd2ffda1cd212644b406fb8016
+
+The full licence is in THIRD-PARTY.md at the top of this repository;
+3Dmol-min.js.LICENSE.txt beside this file is the notice the bundle's
+own header points at, and covers the libraries built into it.
+
+3Dmol.js asks to be cited. If a figure in a paper came from the
+structure viewer here, cite:
+    Rego N, Koes D. 3Dmol.js: molecular visualization with WebGL.
+    Bioinformatics 31(8):1322-1324 (2015).
+
+To re-vendor after an upgrade:
+    npm pack 3dmol
+    tar xzf 3dmol-*.tgz
+    cp package/build/3Dmol-min.js app/static/
+    cp package/build/3Dmol-min.js.LICENSE.txt app/static/
+    cp package/LICENSE app/static/ ... and update THIRD-PARTY.md

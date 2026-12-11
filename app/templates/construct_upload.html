@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Upload a plasmid — {{ site_name }}{% endblock %}
+{% block content %}
+<h1>Upload a finished plasmid</h1>
+<p class="lead">For a construct that already exists as a complete plasmid,
+rather than one assembled here from an ordered insert. It gets an
+identifier and the same derived data as any other construct: the expressed
+protein, the mature protein after cleavage, and every property.<br>
+Ordered an insert instead?
+<a href="{{ base }}/constructs/new">Assemble it into a vector</a>.</p>
+
+{% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+{% set f = form or {} %}
+
+<form method="post" action="{{ base }}/constructs/upload"
+      enctype="multipart/form-data">
+  <div class="grid two">
+    <div class="panel">
+      <label for="plasmid_file">Plasmid file</label>
+      <input type="file" id="plasmid_file" name="plasmid_file"
+             accept=".gb,.gbk,.genbank,.ape,.fa,.fasta,.seq,.txt">
+      <div class="hint">GenBank or FASTA. A GenBank file is much better: its
+      CDS features say which reading frame is the expression cassette, and
+      its annotations are carried into the map.</div>
+
+      <label for="sequence">…or paste the sequence</label>
+      <textarea id="sequence" name="sequence" class="seq" rows="6"
+                placeholder="only needed if you are not uploading a file">{{ f.get('sequence', '') }}</textarea>
+
+      <label for="topology">Topology</label>
+      <select id="topology" name="topology">
+        <option value="circular">Circular</option>
+        <option value="linear">Linear</option>
+      </select>
+      <div class="hint">Taken from the file when there is one.</div>
+    </div>
+
+    <div class="panel">
+      <label for="project_id">Project</label>
+      <select id="project_id" name="project_id" required>
+        <option value="">Select…</option>
+        {% for p in projects %}
+          <option value="{{ p.id }}">{{ p.code }} — {{ p.name }} (next {{ p.code }}-{{ '%04d' % (p.counter + 1) }})</option>
+        {% endfor %}
+      </select>
+
+      <label for="name">Name</label>
+      <input type="text" id="name" name="name" value="{{ f.get('name', '') }}"
+             placeholder="taken from the file if left blank">
+
+      <label for="backbone_id">Backbone</label>
+      <select id="backbone_id" name="backbone_id">
+        <option value="0">— not one of our vectors —</option>
+        {% for v in vectors %}
+        <option value="{{ v.id }}"{% if f.get('backbone_id') == v.id %} selected{% endif %}>{{ v.name }}</option>
+        {% endfor %}
+      </select>
+      <div class="hint">If this plasmid sits in a vector the database
+      already has, say which. It is then filed under that vector and
+      listed beside the constructs assembled into it, instead of showing
+      as an anonymous uploaded plasmid. The claim is checked: probes taken
+      from the vector are looked for in this plasmid, and you are told if
+      it does not match.</div>
+
+      <label class="check">
+        <input type="checkbox" name="use_vector_recipe" value="1" checked>
+        Take the cleavage steps from that vector
+      </label>
+      <div class="hint">Leave this ticked unless this particular plasmid
+      differs from the vector's usual cassette; the boxes below are then
+      ignored. It does nothing when no backbone is chosen.</div>
+
+      <label class="check">
+        <input type="checkbox" name="designed" value="1"{% if f.get('designed') %} checked{% endif %}>
+        Designed protein
+      </label>
+      <div class="hint">Tick for a design — de novo, scaffolded or
+      engineered. Leave it clear for a native or wild-type sequence.</div>
+
+      {% with typed = f.get('box', ''), selected_id = None %}
+        {% include "_box_field.html" %}
+      {% endwith %}
+
+      {% with typed = '', selected_id = None %}
+        {% include "_person_field.html" %}
+      {% endwith %}
+
+      <label for="elabftw_url">eLabFTW link</label>
+      <input type="text" id="elabftw_url" name="elabftw_url">
+      <label for="benchling_url">Benchling link</label>
+      <input type="text" id="benchling_url" name="benchling_url" value="" placeholder="https://benchling.com/…">
+
+      <label for="comment">Comment</label>
+      <textarea id="comment" name="comment" rows="2"></textarea>
+    </div>
+  </div>
+
+  <div class="panel">
+    {% include "_cleavage.html" %}
+    <div class="hint">For an assembled construct this comes from the vector.
+    A plasmid uploaded on its own has no vector definition behind it, so it
+    is set here. You can change it afterwards on the construct page, along
+    with the reading frame.</div>
+  </div>
+
+  <div class="actions">
+    <button type="submit">Upload and analyse</button>
+    <a class="btn ghost" href="{{ base }}/constructs">Cancel</a>
+  </div>
+</form>
+{% endblock %}

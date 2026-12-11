@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}People — {{ site_name }}{% endblock %}
+{% block content %}
+<h1>People</h1>
+<p class="lead">Everyone who makes constructs here. This is not a login —
+the password stays shared — it is so that whose construct a tube holds has
+an answer that outlives the person, and so that a name spelled three ways
+does not filter as three people. Give an end year when someone leaves;
+their constructs stay theirs.</p>
+
+{% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+
+<div class="panel">
+  {% if people %}
+  <table>
+    <thead><tr><th>Name</th><th>Position</th><th>Years</th>
+      <th class="num">Projects</th><th class="num">Constructs</th></tr></thead>
+    <tbody>
+    {% for person in people %}
+      <tr{% if not person.here %} class="muted"{% endif %}>
+        <td><a href="{{ base }}/people/{{ person.id }}">{{ person.full_name }}</a>
+          {%- if not person.here %} <span class="pill">left</span>{% endif %}</td>
+        <td class="small">{{ person.position or '—' }}</td>
+        <td class="small">{{ person.years or '—' }}</td>
+        <td class="num">{{ person.projects | length }}</td>
+        <td class="num">{{ person.constructs | selectattr('deleted_at', 'none') | list | length }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">Nobody yet. Add the people in the group and they become
+  selectable on every project and construct.</p>
+  {% endif %}
+</div>
+
+<div class="panel">
+  <h3>Add someone</h3>
+  <form method="post" action="{{ base }}/people">
+    <div class="grid two">
+      <div>
+        <label for="full_name">Full name</label>
+        <input type="text" id="full_name" name="full_name" required
+               placeholder="Maria Huber">
+        <label for="position">Position</label>
+        <input type="text" id="position" name="position"
+               placeholder="PhD student, postdoc, master's student, technician">
+      </div>
+      <div>
+        <label for="start_year">Started</label>
+        <input type="number" id="start_year" name="start_year"
+               min="1950" max="2100" step="1" placeholder="2024">
+        <label for="end_year">Left</label>
+        <input type="number" id="end_year" name="end_year"
+               min="1950" max="2100" step="1" placeholder="leave empty if still here">
+        <label for="notes">Notes</label>
+        <input type="text" id="notes" name="notes">
+      </div>
+    </div>
+    <div class="actions"><button type="submit">Add</button></div>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ site_name }}{% endblock %}</title>
+  <link rel="stylesheet" href="{{ base }}/static/style.css?v={{ asset_version }}">
+</head>
+<body>
+{% if request.session.get('authenticated') %}
+<header class="topbar">
+  <span class="brand">{{ site_name }}</span>
+  {# Ordered the way the work goes: what exists, then where it lives,
+     then the one action that adds to it. Housekeeping sits apart on the
+     right so it does not compete with the things used every day. #}
+  <nav>
+    <a href="{{ base }}/">Overview</a>
+    <a href="{{ base }}/projects">Projects</a>
+    <a href="{{ base }}/constructs">Constructs</a>
+    {% if editable() %}
+    <a href="{{ base }}/constructs/new" class="nav-action">+ New construct</a>
+    {% endif %}
+  </nav>
+  <nav class="secondary">
+    {# Vectors sits here rather than on the left: a vector is registered
+       once and then used for years, so it belongs with the other things
+       that are set up and left alone. #}
+    <a href="{{ base }}/vectors">Vectors</a>
+    <a href="{{ base }}/people">People</a>
+    <a href="{{ base }}/boxes">Boxes</a>
+    <a href="{{ base }}/trash">Trash</a>
+    <a href="{{ base }}/export.xlsx">Export</a>
+    {% if is_viewer() %}
+    {# Said plainly rather than left to be discovered when a save is
+       refused. The link is the way back: the login box takes either
+       password. #}
+    <a href="{{ base }}/logout" title="Signed in with the viewing password. Log out to sign in as an editor."
+       class="pill viewing">viewing only</a>
+    {% else %}
+    <a href="{{ base }}/logout">Log out</a>
+    {% endif %}
+  </nav>
+</header>
+{% endif %}
+<main>
+{% block content %}{% endblock %}
+</main>
+<script src="{{ base }}/static/dropzone.js?v={{ asset_version }}"></script>
+<script src="{{ base }}/static/recipes.js?v={{ asset_version }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

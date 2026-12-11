@@ -1,0 +1,314 @@
+{# Structure models for a construct: the check report and the viewer. #}
+
+<h2>Structure models</h2>
+
+{% for s in c.structures %}
+<div class="panel">
+  <h3>{{ s.label or s.filename }}
+    <span class="pill {{ s.status }}">{{ s.status }}</span>
+    <span class="muted small">{{ s.filename }} ·
+      {{ (s.size_bytes / 1024) | round(0) | int }} kB ·
+      {{ s.format | upper }}
+      {%- if s.uploaded_by %} · {{ s.uploaded_by }}{% endif %}
+      · {{ s.uploaded_at.strftime('%Y-%m-%d') if s.uploaded_at }}</span>
+  </h3>
+
+  {% for w in s.warnings %}
+    <div class="alert warn">{{ w }}</div>
+  {% endfor %}
+  {% if s.notes %}
+    <div class="note small">{% for n in s.notes %}<div>{{ n }}</div>{% endfor %}</div>
+  {% endif %}
+
+  {% set cmp = s.comparison %}
+  {% if cmp %}
+  <dl class="props">
+    <dt>Compared with</dt>
+    <dd>{{ 'the mature protein' if cmp.matched_against == 'mature' else 'the full fusion, before processing' }}
+        (chain {{ cmp.chain_id }})</dd>
+    <dt>Identity over the aligned part</dt><dd>{{ cmp.identity }}%</dd>
+    <dt>Of the expected protein, modelled</dt><dd>{{ cmp.coverage }}%</dd>
+    <dt>Of the model, expected</dt><dd>{{ cmp.explained }}%</dd>
+  </dl>
+
+  {% if cmp.mismatches %}
+  <h4 class="small">Residues that differ</h4>
+  <table>
+    <thead><tr><th class="num">Position</th><th>Expected</th><th>In the model</th><th class="num">Model residue</th></tr></thead>
+    <tbody>
+    {% for m in cmp.mismatches %}
+      <tr><td class="num">{{ m[0] }}</td><td>{{ m[1] }}</td><td>{{ m[2] }}</td><td class="num">{{ m[3] }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% endif %}
+
+  {% if s.report.get('chains') %}
+  <p class="small muted">Chains:
+    {% for ch in s.report['chains'] %}{{ ch.id }} ({{ ch.length }} aa, residues {{ ch.first }}–{{ ch.last }}){% if not loop.last %}; {% endif %}{% endfor %}
+    {%- if s.report.get('n_models', 1) > 1 %} · {{ s.report['n_models'] }} models in the file{% endif %}
+  </p>
+  {% endif %}
+
+  {% if s.ligands %}
+  <table>
+    <thead><tr><th>Heterogen</th><th>Kind</th><th class="num">Atoms</th><th>Chain</th><th class="num">Residue</th><th>Lining residues (6 Å)</th></tr></thead>
+    <tbody>
+    {% for l in s.ligands %}
+      <tr>
+        <td><code>{{ l.resname }}</code></td>
+        <td class="small">{{ l.kind }}{% if l.kind == 'additive' %} <span class="muted">(probably from the crystallisation)</span>{% endif %}</td>
+        <td class="num">{{ l.n_atoms }}</td>
+        <td class="small">{{ l.chain }}</td>
+        <td class="num">{{ l.resnum }}</td>
+        <td class="small">{{ l.contacts | join(', ') or '—' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  {% if s.report.get('chains') %}
+  <div class="viewer-wrap">
+    <div class="viewer loading" id="viewer-{{ s.id }}"
+         {# These two are inline rather than only in the stylesheet on
+            purpose. 3Dmol positions its canvas absolutely inside this
+            element, so without position:relative the canvas anchors to the
+            page and the molecule is drawn somewhere else entirely, and
+            without a height the element collapses and nothing shows at
+            all. Inline, the viewer survives a stylesheet that a browser
+            has cached from before an upgrade. #}
+         style="position: relative; height: 440px"
+         data-url="{{ base }}/constructs/{{ c.identifier }}/structures/{{ s.id }}/file"
+         data-format="{{ s.format }}"
+         data-ligands='{{ s.drawable_ligands | tojson }}'
+         data-chains='{{ s.viewer_chains | tojson }}'
+         {% if s.has_sap %}data-sap='{{ s.sap | tojson }}'{% endif %}
+         {% if s.has_differences %}data-diff='{{ s.differences | tojson }}'{% endif %}
+         {% if s.has_pka_sites %}data-pka='{{ s.pka_sites | tojson }}'{% endif %}></div>
+    <div class="viewer-controls small">
+      {% if s.viewer_chains | length > 1 %}
+      <button type="button" class="ghost" data-view="chain" data-target="{{ s.id }}"
+              title="Show one chain of this {{ s.viewer_chains | length }}-chain model at a time, with the ligands that chain binds. Click again for the next chain."
+      >Chain {{ s.viewer_chains[0].id }} only</button>
+      {% endif %}
+      <button type="button" class="ghost" data-view="reset" data-target="{{ s.id }}">Reset view</button>
+      <button type="button" class="ghost" data-view="spectrum" data-target="{{ s.id }}">Rainbow</button>
+      <button type="button" class="ghost" data-view="plain" data-target="{{ s.id }}">Plain</button>
+      <button type="button" class="ghost" data-view="pocket" data-target="{{ s.id }}">Zoom to ligand</button>
+      <button type="button" class="ghost" data-view="surface" data-target="{{ s.id }}">Surface</button>
+      {% if s.has_differences %}
+      {%- set d = s.differences -%}
+      <button type="button" class="ghost" data-view="diff" data-target="{{ s.id }}"
+              title="{{ d.mismatches | length }} residue(s) where the model has a different amino acid from this construct's protein{% if d.extra %}, and {{ d.extra | length }} the construct's protein does not have at all{% endif %}. Red sticks on a grey cartoon."
+      >Differences ({{ d.mismatches | length }}{% if d.extra %}+{{ d.extra | length }}{% endif %})</button>
+      {% endif %}
+      {% if s.has_pka_sites %}
+      <button type="button" class="ghost" data-view="pka" data-target="{{ s.id }}"
+              title="The {{ s.pka_sites.residues | length }} residue(s) whose predicted pKa sits at least a unit from the usual solution value. Warm where it is raised, cool where it is lowered; point at one to read its number and value."
+      >Shifted pKa ({{ s.pka_sites.residues | length }})</button>
+      {% endif %}
+      {% if s.has_sap %}
+      <button type="button" class="ghost" data-view="sap" data-target="{{ s.id }}"
+              title="Grey cartoon under a transparent surface, with the exposed hydrophobic patches in red">Aggregation (SAP)</button>
+      {% endif %}
+      <a class="btn ghost" href="{{ base }}/constructs/{{ c.identifier }}/structures/{{ s.id }}/download">Download</a>
+      <span class="muted">drag to rotate · scroll to zoom · shift-drag to pan</span>
+    </div>
+  </div>
+  {% endif %}
+
+  <h4 class="small">Aggregation propensity (SAP)</h4>
+  {% if not s.has_sap %}
+    {% if s.sap.get('error') %}
+    <div class="alert warn">SAP could not be calculated on this model:
+      {{ s.sap['error'] }}</div>
+    {% endif %}
+    <p class="small">Spatial aggregation propensity finds the patches where
+    exposed hydrophobic surface clusters together, which is where
+    aggregation starts. It needs the coordinates, not just the sequence:
+    the same protein folded two ways scores differently, because the
+    question is what ends up next to what on the surface.</p>
+    {% if editable() %}
+    <form method="post" action="{{ base }}/constructs/{{ c.identifier }}/structures/{{ s.id }}/sap">
+      <button type="submit">Calculate SAP</button>
+      <span class="hint">A few seconds on a large model.</span>
+    </form>
+    {% endif %}
+  {% else %}
+    {% set sp = s.sap %}
+    <dl class="props">
+      <dt>Highest SAP</dt><dd>{{ sp.max }}</dd>
+      <dt>Median</dt><dd>{{ sp.median }}</dd>
+      <dt>Lowest</dt><dd>{{ sp.min }}</dd>
+      <dt>Above {{ sp.sap_threshold }}</dt>
+      <dd>{{ sp.n_high }} of {{ sp.n_residues }} residues</dd>
+      <dt>On the surface and above it</dt>
+      <dd>{{ sp.n_prone }} residue(s) — the aggregation-prone ones</dd>
+    </dl>
+    {% if sp.prone %}
+    {# A long list is not worth scrolling past: the worst patches are the
+       point, and the CSV below has all of them. #}
+    {% set shown = sp.prone[:25] %}
+    <table>
+      <thead><tr><th>Residue</th><th class="num">SAP</th>
+        <th class="num">Relative SASA</th>
+        <th class="num">Side-chain SASA</th>
+        <th class="num">Neighbours within {{ sp.cutoff }} Å</th></tr></thead>
+      <tbody>
+      {% for r in shown %}
+        <tr><td><code>{{ r.aa }}{{ r.number }}</code></td>
+          <td class="num">{{ r.sap }}</td>
+          <td class="num">{{ r.rsa }}</td>
+          <td class="num">{{ r.sidechain_sasa }} Å²</td>
+          <td class="num">{{ r.neighbours }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% if sp.prone | length > shown | length %}
+    <p class="small muted">The {{ shown | length }} highest-scoring of
+    {{ sp.prone | length }} aggregation-prone residues. The CSV below has
+    every residue in the model.</p>
+    {% endif %}
+    {% else %}
+    <p class="small muted">No residue is both exposed and above the
+    threshold, so this model has no aggregation-prone patch by this
+    measure.</p>
+    {% endif %}
+    <p class="hint">Chennamsetty <em>et al.</em> (J. Phys. Chem. B 2010,
+    114, 6614): for each residue, the sum over every residue within
+    {{ sp.cutoff }} Å — itself included — of how exposed that side chain is
+    compared with the same side chain fully exposed, times its
+    Black&nbsp;&amp;&nbsp;Mould hydrophobicity with glycine at zero. A
+    residue counts as aggregation-prone when its relative accessibility is
+    above {{ sp.surface_rsa }} and its SAP above {{ sp.sap_threshold }}.
+    Computed on chain {{ sp.chain }}{% if sp.heteroatoms_kept %}, with the
+    heteroatoms in place, so a ligand correctly shields the residues lining
+    its site{% endif %}. Water is removed first. Relative accessibility is
+    taken from the same Shrake-Rupley surface rather than from DSSP, with
+    the normalisation of Tien <em>et al.</em> (2013).</p>
+    <div class="actions">
+      <a class="btn ghost small" href="{{ base }}/constructs/{{ c.identifier }}/structures/{{ s.id }}/sap.csv">All residues as CSV</a>
+      {% if editable() %}
+      <form method="post" style="display:inline"
+            action="{{ base }}/constructs/{{ c.identifier }}/structures/{{ s.id }}/sap">
+        <button type="submit" class="ghost small">Recalculate</button>
+      </form>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  {# PROPKA, like SAP, can be run on a model that is already here: the
+     checkbox at upload is easy to miss and a model uploaded before
+     PROPKA was installed never had the choice. #}
+  <h4 class="small">PROPKA, from these coordinates</h4>
+  {% if not s.propka_json %}
+    {% if not editable() %}
+    <p class="muted small">Not calculated for this model.</p>
+    {% elif propka_ready %}
+    <form method="post"
+          action="{{ base }}/constructs/{{ c.identifier }}/structures/{{ s.id }}/propka">
+      <button type="submit">Calculate pKa values</button>
+      <span class="hint">pI of the folded protein, and the residues whose
+      pKa is shifted by their surroundings. A few seconds.</span>
+    </form>
+    {% else %}
+    <p class="muted small">PROPKA is not installed, so this is
+      unavailable. {{ propka_note }}</p>
+    {% endif %}
+  {% endif %}
+  {% if s.propka_json %}
+  {% if s.propka_json.get('error') %}
+    <div class="alert warn">PROPKA failed on this model: {{ s.propka_json['error'] }}</div>
+  {% else %}
+    {% for complaint in s.propka_json.get('complaints', []) %}
+      <div class="alert warn">{{ complaint }}</div>
+    {% endfor %}
+    <dl class="props">
+      <dt>pI, folded</dt><dd>{{ s.propka_json.get('pi_folded') if s.propka_json.get('pi_folded') is not none else '—' }}</dd>
+      <dt>pI, unfolded</dt><dd>{{ s.propka_json.get('pi_unfolded') if s.propka_json.get('pi_unfolded') is not none else '—' }}</dd>
+      <dt>Titratable groups</dt><dd>{{ s.propka_json.get('n_titratable', '—') }}</dd>
+    </dl>
+    {% if s.propka_json.get('shifted') %}
+    <table>
+      <thead><tr><th>Residue</th><th>Chain</th><th>Group</th><th class="num">Predicted pKa</th><th class="num">Model pKa</th><th class="num">Shift</th></tr></thead>
+      <tbody>
+      {% for g in s.propka_json['shifted'] %}
+        <tr><td><code>{{ g.residue }}</code></td><td class="small">{{ g.chain }}</td>
+            <td class="small">{{ g.group }}</td><td class="num">{{ g.pka }}</td>
+            <td class="num">{{ g.model_pka }}</td>
+            <td class="num">{{ '%+.2f' % g.shift }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+    <p class="hint">{{ s.propka_json.get('note', '') }}</p>
+  {% endif %}
+  {% if editable() and propka_ready %}
+  <form method="post"
+        action="{{ base }}/constructs/{{ c.identifier }}/structures/{{ s.id }}/propka">
+    <button type="submit" class="ghost small">Recalculate</button>
+  </form>
+  {% endif %}
+  {% endif %}
+
+  {% if not editable() %}
+  <div class="actions">
+    <a class="btn ghost" href="{{ base }}/constructs/{{ c.identifier }}/structures/{{ s.id }}/download">Download {{ s.filename }}</a>
+  </div>
+  {% else %}
+  <div class="actions">
+    <a class="btn ghost" href="{{ base }}/constructs/{{ c.identifier }}/structures/{{ s.id }}/download">Download {{ s.filename }}</a>
+    <form method="post" action="{{ base }}/constructs/{{ c.identifier }}/structures/{{ s.id }}/recheck" style="display:inline">
+      <button type="submit" class="ghost">Check again</button>
+    </form>
+    <form method="post" action="{{ base }}/constructs/{{ c.identifier }}/structures/{{ s.id }}/delete" style="display:inline">
+      <button type="submit" class="ghost">Remove</button>
+    </form>
+    <span class="hint">"Check again" is for after the construct's sequence was corrected.</span>
+  </div>
+  {% endif %}
+</div>
+{% else %}
+<div class="panel"><p class="muted">No structure uploaded for this construct.</p></div>
+{% endfor %}
+
+{% if editable() %}
+<div class="panel">
+  <h3>Upload a structure</h3>
+  <form method="post" action="{{ base }}/constructs/{{ c.identifier }}/structures"
+        enctype="multipart/form-data">
+    <div class="grid two">
+      <div>
+        <label for="structure_file">PDB or mmCIF file</label>
+        <input type="file" id="structure_file" name="structure_file"
+               accept=".pdb,.cif,.mmcif,.ent,.gz" required>
+        <div class="hint">A predicted model or an experimental structure.
+          Gzipped files are fine. The sequence in the file is checked against
+          this construct's protein, and anything missing or extra is reported.</div>
+      </div>
+      <div>
+        <label for="label">Label</label>
+        <input type="text" id="label" name="label"
+               placeholder="AF3 model, rank 1 — or: crystal, 1.8 Å">
+        <label class="small">
+          <input type="checkbox" name="run_propka" value="1"
+                 {% if not propka_ready %}disabled{% endif %}>
+          Also run PROPKA on the coordinates
+        </label>
+        <div class="hint">
+          {% if propka_ready %}
+            Predicts pKa values and a folded-state pI from the structure, which
+            cannot be done from sequence. Takes a few seconds, and needs a model
+            with complete side chains.
+          {% else %}
+            PROPKA is not installed, so this is unavailable. {{ propka_note }}
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="actions"><button type="submit">Upload and check</button></div>
+  </form>
+</div>
+{% endif %}
