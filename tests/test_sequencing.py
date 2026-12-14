@@ -7,6 +7,7 @@ all.
 """
 
 import os
+import random
 import re
 import sys
 import tempfile
@@ -116,11 +117,31 @@ def main() -> int:
           any(r.get("strand") == -1 for r in _reports()))
 
     print("a silent mutation is confirmed, not called a mismatch:")
+    # A mutation in the clone is in every read that covers it. Uploading
+    # it in one read while two clean reads of the same base stay on the
+    # record would be a disagreement between traces, not a silent
+    # mutation, and is now reported as one -- so both reads carry it, the
+    # way the plasmid would.
+    def _clear_reads():
+        s2 = SessionLocal()
+        row = s2.scalar(select(Construct)
+                        .where(Construct.identifier == "PET-0001"))
+        ids = [r.id for r in row.reads]
+        s2.close()
+        for read_id in ids:
+            client.post(f"/constructs/PET-0001/reads/{read_id}/delete")
+
+    _clear_reads()
     position, replacement = find_substitution(plasmid, cds_start, silent=True)
     sil, qs = read_of(plasmid, start=cds_start - 50, length=800,
                       tail_from=700,
                       mutations={position - (cds_start - 50): replacement})
+    sil_rev, qs_rev = read_of(
+        plasmid, start=cds_start + 380, length=820, reverse=True,
+        tail_from=720, mutations={position - (cds_start + 380): replacement})
     upload([("silent.ab1", build(sil, qs, "sil"))], primer="T7")
+    upload([("silent_rev.ab1", build(sil_rev, qs_rev, "silrev"))],
+           primer="T7term")
     info = construct_state()
     check("state is 'silent', not 'mismatch'", info["state"] == "silent",
           info["state"])
@@ -140,21 +161,28 @@ def main() -> int:
     check("the difference itself is marked silent on the construct page",
           'class="silent"' in client.get("/constructs/PET-0001").text)
     # back to a clean slate, so the blocks below start where they expect
-    session = SessionLocal()
-    c = session.scalar(select(Construct)
-                       .where(Construct.identifier == "PET-0001"))
-    silent_id = next(r.id for r in c.reads if r.filename == "silent.ab1")
-    session.close()
-    client.post(f"/constructs/PET-0001/reads/{silent_id}/delete")
-    check("and removing it returns the construct to confirmed",
-          construct_state()["state"] == "confirmed")
+    _clear_reads()
+    upload([("T7_fwd.ab1", build(fwd, q, "T7"))])
+    upload([("T7term_rev.ab1", build(rev, q2, "T7term"))], primer="T7term")
+    check("and reads without it return the construct to confirmed",
+          construct_state()["state"] == "confirmed",
+          construct_state()["state"])
 
     print("a point mutation that changes the protein is found and named:")
+    # As above: a mutation in the clone is in every read of it. Leaving
+    # the clean reads in place would make this a dispute between traces,
+    # which is a different finding and now reported as one.
+    _clear_reads()
     position, replacement = find_substitution(plasmid, cds_start, silent=False)
     mut, q3 = read_of(plasmid, start=cds_start - 50, length=800,
                       tail_from=700,
                       mutations={position - (cds_start - 50): replacement})
+    mut_rev, q3r = read_of(
+        plasmid, start=cds_start + 380, length=820, reverse=True,
+        tail_from=720, mutations={position - (cds_start + 380): replacement})
     upload([("mutant.ab1", build(mut, q3, "mut"))], primer="T7")
+    upload([("mutant_rev.ab1", build(mut_rev, q3r, "mutrev"))],
+           primer="T7term")
     info = construct_state()
     check("state becomes 'mismatch'", info["state"] == "mismatch")
     check("and the explanation says the protein changed",
@@ -179,7 +207,7 @@ def main() -> int:
     check("and the page says the tick is not being honoured",
           "not being honoured" in page)
 
-    print("removing the mutant read restores the verdict:")
+    print("removing the mutant reads restores the verdict:")
     session = SessionLocal()
     c = session.scalar(select(Construct).where(Construct.identifier == "PET-0001"))
     mutant_id = next(r.id for r in c.reads if r.filename == "mutant.ab1")
@@ -187,7 +215,11 @@ def main() -> int:
     r = client.post(f"/constructs/PET-0001/reads/{mutant_id}/delete",
                     follow_redirects=False)
     check("removed", r.status_code == 303)
-    check("confirmed again", construct_state()["state"] == "confirmed")
+    _clear_reads()
+    upload([("T7_fwd.ab1", build(fwd, q, "T7"))])
+    upload([("T7term_rev.ab1", build(rev, q2, "T7term"))], primer="T7term")
+    check("confirmed again", construct_state()["state"] == "confirmed",
+          construct_state()["state"])
 
     print("a gap next to poor base calls is marked, not condemned:")
     for read_id in _all_read_ids():
@@ -352,6 +384,112 @@ def main() -> int:
     check("with no call out to Google fonts",
           b"fonts.googleapis.com" not in js.content,
           "a firewalled server would hang on every map")
+
+    print("the verdict is judged on what was ordered, not on the vector:")
+    # On a tagged fusion most of the reading frame comes from the vector
+    # and is the same in every construct built in it. Holding the verdict
+    # back because a primer landed a few bases downstream of the ATG asks
+    # the sequencing to prove something the vector stock already settles.
+    _clear_reads()
+    state = construct_state()["verification"]
+    insert_bp = None
+    ins, qi = read_of(plasmid, start=cds_start + 60, length=820,
+                      tail_from=760)
+    upload([("downstream.ab1", build(ins, qi, "down"))], primer="T7down")
+    v = construct_state()["verification"]
+    check("the ordered insert is reported separately from the frame",
+          "insert_covered_pct" in v,
+          f"insert {v.get('insert_covered_pct')}%, "
+          f"frame {v['covered_pct']}%")
+    check("the frame is not fully covered",
+          v["covered_pct"] < 100.0, f"{v['covered_pct']}%")
+    check("and the explanation names the ordered insert, not just the frame",
+          "ordered insert" in v["explanation"],
+          v["explanation"][:80])
+
+    # The case this exists for: a primer that lands downstream of the ATG
+    # covers everything that was synthesised and still leaves part of the
+    # frame unread, because the start of the frame is vector. That is a
+    # confirmed construct, not a partial one.
+    from app.sequencing import locate_insert
+    s3 = SessionLocal()
+    row = s3.scalar(select(Construct)
+                    .where(Construct.identifier == "PET-0001"))
+    ordered_seq = row.ordered_sequence or row.insert_sequence
+    s3.close()
+    span = locate_insert(ordered_seq, plasmid)
+    check("the ordered insert can be located in the plasmid", span is not None)
+    if span:
+        ins_start, ins_len = span
+        check("and it is only part of the reading frame",
+              ins_len < len(plasmid[cds_start:cds_start + 1164]),
+              f"{ins_len} bp of frame")
+        _clear_reads()
+        # a fixed seed: the fixture's error model would otherwise put a
+        # plausible Q25 substitution in this read, and this check is
+        # about coverage, not about base calling
+        covering, qc = read_of(plasmid, start=ins_start - 30,
+                               length=ins_len + 90,
+                               tail_from=ins_len + 60,
+                               rng=random.Random(1))
+        upload([("insert_only.ab1", build(covering, qc, "ins"))],
+               primer="T7ins")
+        v = construct_state()["verification"]
+        check("a read covering only the ordered insert confirms the "
+              "construct", construct_state()["state"] == "confirmed",
+              f"{construct_state()['state']}, insert "
+              f"{v.get('insert_covered_pct')}%, frame {v['covered_pct']}%")
+        check("while the whole frame is still reported as incomplete",
+              v["covered_pct"] < 100.0, f"{v['covered_pct']}%")
+        check("and the explanation says the rest is vector",
+              "vector sequence" in v["explanation"],
+              v["explanation"][-90:])
+
+    print("a read that adds nothing is said to add nothing:")
+    _clear_reads()
+    upload([("wide.ab1", build(fwd, q, "T7"))])
+    inside, qin = read_of(plasmid, start=cds_start + 100, length=300,
+                          tail_from=260)
+    upload([("inside.ab1", build(inside, qin, "in"))], primer="T7inner")
+    v = construct_state()["verification"]
+    check("the narrower read is listed as redundant",
+          "inside.ab1" in (v.get("redundant_reads") or []),
+          str(v.get("redundant_reads")))
+    check("and the explanation says so",
+          "no coverage the others" in v["explanation"])
+    check("the wider read is not listed",
+          "wide.ab1" not in (v.get("redundant_reads") or []))
+
+    print("one read's difference does not outvote two clean reads:")
+    # A single poor trace used to condemn a construct that two good reads
+    # agreed about, because the differences from every read were pooled
+    # without asking whether anything contradicted them.
+    _clear_reads()
+    position, replacement = find_substitution(plasmid, cds_start, silent=False)
+    upload([("clean_fwd.ab1", build(fwd, q, "T7"))])
+    upload([("clean_rev.ab1", build(rev, q2, "T7term"))], primer="T7term")
+    before = construct_state()["state"]
+    check("two clean reads confirm it", before == "confirmed", before)
+    lone, ql = read_of(plasmid, start=cds_start - 50, length=800,
+                       tail_from=700,
+                       mutations={position - (cds_start - 50): replacement})
+    upload([("disputed.ab1", build(lone, ql, "dis"))], primer="T7again")
+    v = construct_state()
+    check("a third read disagreeing does not make it a mismatch",
+          v["state"] != "mismatch", v["state"])
+    check("the difference is counted as uncertain instead",
+          v["verification"]["n_uncertain"] >= 1,
+          f"uncertain={v['verification']['n_uncertain']}, "
+          f"changing={v['verification']['n_changing']}")
+    check("and the explanation says which read contradicts it",
+          "contradicted by another read" in v["verification"]["explanation"],
+          v["verification"]["explanation"][-150:])
+    check("nothing is hidden: the difference is still on the record",
+          v["verification"]["n_in_cds"] >= 1)
+
+    _clear_reads()
+    upload([("T7_fwd.ab1", build(fwd, q, "T7"))])
+    upload([("T7term_rev.ab1", build(rev, q2, "T7term"))], primer="T7term")
 
     print("renumbering a construct keeps its files:")
     # uploads are filed under the construct's row id, not its identifier,

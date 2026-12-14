@@ -6,7 +6,14 @@
 <div class="panel">
   <p class="verdict">
     <span class="pill verify-{{ c.verification_state }}">{{ c.verification_label }}</span>
-    {% if v.get('covered_pct') %}
+    {# What was ordered is the thing the sequencing is there to check;
+       the rest of the frame is vector and the same in every construct
+       built in it. Both are shown, with the ordered insert first. #}
+    {% if v.get('insert_covered_pct') is not none %}
+      <span class="muted small">{{ v['insert_covered_pct'] }}% of the ordered
+      insert read{% if v.get('covered_pct') %}, {{ v['covered_pct'] }}% of the
+      whole reading frame{% endif %}</span>
+    {% elif v.get('covered_pct') %}
       <span class="muted small">{{ v['covered_pct'] }}% of the coding sequence read</span>
     {% endif %}
   </p>
@@ -44,7 +51,23 @@
         <td class="num">{{ rep.get('mean_quality', '—') }}</td>
         <td class="small">{{ '+' if rep.get('strand', 1) == 1 else '−' }}</td>
         <td class="num">{{ rep.get('identity', '—') }}{% if rep.get('identity') %}%{% endif %}</td>
-        <td class="small">{% if rep.get('aligned') %}{{ rep['start'] + 1 }}–{{ rep['end'] }}{% else %}—{% endif %}</td>
+        <td class="small">{% if rep.get('aligned') %}{{ rep['start'] + 1 }}–{{ rep['end'] }}
+          {%- set conf = rep.get('confident_spans') %}
+          {%- if conf %}
+            {%- set good = conf | map('last') | sum - conf | map('first') | sum %}
+            {%- set span = rep['end'] - rep['start'] %}
+            {%- if good < span %}
+              {# The span is not the same as what was actually read: a weak
+                 trace can align over 287 bases and have a usable call at
+                 196 of them. The verdict counts the calls, so the table
+                 shows them too. #}
+              <div class="hint">{{ good }} bp at Q20+</div>
+            {%- endif %}
+          {%- endif %}
+          {%- if r.filename in (v.get('redundant_reads') or []) %}
+            <div class="hint">adds nothing new</div>
+          {%- endif %}
+        {% else %}—{% endif %}</td>
         {# A read whose every difference is synonymous is shown in the
            same orange as the verdict, so the table and the badge above
            it never disagree about whether anything is wrong. #}

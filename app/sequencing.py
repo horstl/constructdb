@@ -117,6 +117,11 @@ class ReadResult:
     end: int | None = None             # exclusive, may exceed length (wraps)
     differences: list[Difference] = field(default_factory=list)
     message: str = ""
+    # Plasmid ranges where this read actually has a base call of
+    # Q20 or better. The aligned span is not the same thing: a read can
+    # span a base and still say nothing useful about it. Needed to tell
+    # "another read agrees here" from "another read could not tell".
+    confident_spans: list[tuple[int, int]] = field(default_factory=list)
 
     def as_dict(self) -> dict:
         return {
@@ -127,6 +132,7 @@ class ReadResult:
             "identity": round(100 * self.identity, 2),
             "start": self.start, "end": self.end,
             "message": self.message,
+            "confident_spans": [list(span) for span in self.confident_spans],
             "differences": [
                 {"kind": d.kind, "plasmid_position": d.plasmid_position,
                  "expected": d.expected, "observed": d.observed,
@@ -313,6 +319,64 @@ class CodingRegion:
     start: int
     length: int
     label: str = ""
+    # Where the fragment that was actually ordered sits inside this
+    # reading frame. On a SUMO or His-tag fusion most of the frame comes
+    # from the vector and is the same in every construct made from it;
+    # what the sequencing is there to check is the part that was
+    # synthesised. None means it is not known, and the whole frame is
+    # then treated as the thing to cover, as it always was.
+    insert_start: int | None = None
+    insert_length: int = 0
+
+
+def locate_insert(ordered: str, plasmid: str,
+                  anchor: int = 25) -> tuple[int, int] | None:
+    """Find the ordered fragment inside the finished plasmid.
+
+    What was ordered is not what ends up in the plasmid: a Golden Gate
+    fragment loses its flanks and its Type IIS sites to the digest, and a
+    Gibson fragment keeps arms that are vector sequence. So the ordered
+    sequence is not searched for whole. An exact anchor is found first and
+    then grown outwards as far as the two agree, which gives the
+    contiguous stretch of plasmid that came from this order however it was
+    flanked.
+
+    Returns (start, length) in plasmid coordinates, or None if no anchor
+    of `anchor` bases can be placed at all.
+    """
+    ordered = ordered.upper()
+    plasmid = plasmid.upper()
+    if len(ordered) < anchor or not plasmid:
+        return None
+
+    found = None
+    for index in range(len(ordered) - anchor + 1):
+        at = plasmid.find(ordered[index:index + anchor])
+        if at >= 0 and plasmid.find(ordered[index:index + anchor], at + 1) < 0:
+            found = (index, at)          # unique anchor: no repeat to confuse
+            break
+    if found is None:
+        return None
+
+    index, at = found
+    low_o, low_p = index, at
+    while low_o > 0 and low_p > 0 and ordered[low_o - 1] == plasmid[low_p - 1]:
+        low_o -= 1
+        low_p -= 1
+    high_o, high_p = index + anchor, at + anchor
+    while (high_o < len(ordered) and high_p < len(plasmid)
+           and ordered[high_o] == plasmid[high_p]):
+        high_o += 1
+        high_p += 1
+    return low_p, high_p - low_p
+
+
+def _spans_to_set(spans, n: int) -> set[int]:
+    out: set[int] = set()
+    for start, end in spans or []:
+        for k in range(end - start):
+            out.add((start + k) % n)
+    return out
 
 
 def _regions_from(regions, cds_start, cds_length) -> list[CodingRegion]:
@@ -374,6 +438,25 @@ def check_read(data: bytes, filename: str, reference: str,
     result.end = align_start + (location[1] - location[0] + 1)
 
     coding = _regions_from(regions, cds_start, cds_length)
+
+    # Where this read has a call it can be held to. Matches and
+    # substitutions put a base at that position; a deletion means the read
+    # has nothing there, and an insertion consumes no reference, so
+    # neither counts as having read the position.
+    confident: list[int] = sorted({
+        column["ref"] % n
+        for column in _columns(nice, align_start, trimmed_quality, strand,
+                               len(trimmed))
+        if column["quality"] >= MIN_QUALITY
+        and column["kind"] in ("match", "substitution")})
+    for position in confident:
+        if (result.confident_spans
+                and position == result.confident_spans[-1][1]):
+            result.confident_spans[-1] = (result.confident_spans[-1][0],
+                                          position + 1)
+        else:
+            result.confident_spans.append((position, position + 1))
+
     for kind, ref_index, expected, observed, read_index, qual in _walk(
             nice, align_start, reference, trimmed_quality, strand,
             len(trimmed)):
@@ -452,16 +535,37 @@ STATES = {
 }
 
 
+def _read_positions(read: dict, n: int) -> set[int]:
+    """The plasmid positions one read can be held to.
+
+    The Q20-or-better calls where the read has them, which is not the same
+    as the span it aligns over: a weak read can span 287 bases and have a
+    usable call at only 196 of them. Saying it covered the span is how a
+    verdict comes to claim a stretch was "read at Q20 or better" when it
+    was not.
+
+    Reports stored before confident spans were recorded have none, and
+    fall back to the aligned span so that old records keep the numbers
+    they were given rather than dropping to zero. Re-running
+    scripts/recheck_reads.py brings them onto the honest figure.
+    """
+    if not read.get("aligned"):
+        return set()
+    spans = read.get("confident_spans")
+    if spans:
+        return _spans_to_set(spans, n)
+    if "confident_spans" in read:
+        return set()                     # recorded, and genuinely empty
+    start, end = read.get("start"), read.get("end")
+    if start is None or end is None:
+        return set()
+    return {(start + k) % n for k in range(end - start)}
+
+
 def _covered_positions(reads: list[dict], n: int) -> set[int]:
     covered: set[int] = set()
     for read in reads:
-        if not read.get("aligned"):
-            continue
-        start, end = read.get("start"), read.get("end")
-        if start is None or end is None:
-            continue
-        for k in range(end - start):
-            covered.add((start + k) % n)
+        covered |= _read_positions(read, n)
     return covered
 
 
@@ -492,6 +596,29 @@ def verdict(reads: list[dict], plasmid_length: int,
                                "construct."}
 
     differences = [d for r in aligned for d in r.get("differences", [])]
+
+    # A difference that another read contradicts, over the same base and
+    # with a call it can be held to, is not evidence that the clone is
+    # wrong -- it is evidence that one of the two traces needs looking at.
+    # Pooling the differences without checking this is how a single poor
+    # read condemns a construct that two good ones agree about.
+    for read in aligned:
+        others = [o for o in aligned if o is not read]
+        for difference in read.get("differences", []):
+            position = (difference.get("plasmid_position") or 0) - 1
+            if position < 0:
+                continue
+            agreeing = [
+                o for o in others
+                if position % plasmid_length in _read_positions(
+                    o, plasmid_length)
+                and not any((d.get("plasmid_position") or 0) - 1 == position
+                            for d in o.get("differences", []))]
+            if agreeing:
+                difference["uncertain"] = True
+                difference["contradicted_by"] = [
+                    o.get("name", "another read") for o in agreeing]
+
     in_cds = [d for d in differences if d.get("in_cds")]
 
     coding = _regions_from(regions, cds_start, cds_length)
@@ -509,8 +636,26 @@ def verdict(reads: list[dict], plasmid_length: int,
         }
 
     covered = _covered_positions(aligned, plasmid_length)
+
+    # A read whose every position is already read by the others tells you
+    # nothing new. That is worth saying: it usually means a primer was
+    # repeated, and the reassurance of "two reads" is not there.
+    redundant = []
+    for read in aligned:
+        mine = _read_positions(read, plasmid_length)
+        if not mine:
+            continue
+        theirs = set()
+        for other in aligned:
+            if other is not read:
+                theirs |= _read_positions(other, plasmid_length)
+        if mine <= theirs:
+            redundant.append(read.get("name", "a read"))
+
     total = sum(region.length for region in coding)
     missing_total = 0
+    insert_total = 0
+    insert_missing = 0
     gap_text: list[str] = []
     per_cassette: list[dict] = []
 
@@ -529,14 +674,56 @@ def verdict(reads: list[dict], plasmid_length: int,
         named = region.label + " " if region.label else ""
         gap_text.extend(f"{named}{a + 1}–{b + 1}"
                         for a, b in gaps if b - a >= 2)
-        per_cassette.append({
+
+        # The part of this frame that was actually ordered. On a tagged
+        # fusion the rest came from the vector and is the same in every
+        # construct built from it, so holding the verdict back for it
+        # asks the sequencing to prove something the vector already
+        # settled.
+        ins_missing = None
+        if region.insert_start is not None and region.insert_length:
+            ins_positions = [(region.insert_start + k) % plasmid_length
+                             for k in range(region.insert_length)]
+            ins_missing = [p for p in ins_positions if p not in covered]
+            insert_total += region.insert_length
+            insert_missing += len(ins_missing)
+
+        entry = {
             "label": region.label,
             "covered_pct": round(100.0 * (region.length - len(missing))
                                  / max(region.length, 1), 1),
-        })
+        }
+        if ins_missing is not None:
+            entry["insert_covered_pct"] = round(
+                100.0 * (region.insert_length - len(ins_missing))
+                / max(region.insert_length, 1), 1)
+        per_cassette.append(entry)
 
     cds_length = total
     pct = 100.0 * (total - missing_total) / max(total, 1)
+
+    # What has to be covered before the construct counts as read. Where
+    # the ordered fragment is known, that is the thing: the rest of the
+    # frame is vector, identical in every construct made from it, and if
+    # it were wrong the vector stock would be wrong rather than this
+    # clone. Where it is not known, the whole frame stands, as before.
+    insert_pct = (100.0 * (insert_total - insert_missing)
+                  / max(insert_total, 1)) if insert_total else None
+    judged_on_insert = bool(insert_total)
+    required_missing = insert_missing if judged_on_insert else missing_total
+
+    def _scope() -> str:
+        if not judged_on_insert:
+            return f"The whole coding sequence, {cds_length} bp,"
+        return (f"The whole of the ordered insert, {insert_total} bp of the "
+                f"{cds_length} bp reading frame,")
+
+    def _rest_note() -> str:
+        if not judged_on_insert or not missing_total:
+            return ""
+        return (f" {pct:.0f}% of the whole reading frame is covered; the "
+                "remainder is vector sequence, which this construct shares "
+                "with every other one built in it.")
 
     # A difference inside the coding sequence that does not change the
     # amino acid is a different finding from one that does, and only the
@@ -565,12 +752,28 @@ def verdict(reads: list[dict], plasmid_length: int,
     def _uncertain_note() -> str:
         if not uncertain:
             return ""
-        return (f" {len(uncertain)} gap(s) were called next to low-quality "
-                "base calls and are not counted as mismatches; look at the "
-                "trace before trusting or dismissing them: "
+        disputed = [d for d in uncertain if d.get("contradicted_by")]
+        blobs = [d for d in uncertain if not d.get("contradicted_by")]
+        parts = []
+        if blobs:
+            parts.append(
+                f"{len(blobs)} gap(s) were called next to low-quality base "
+                "calls and are not counted as mismatches; look at the trace "
+                "before trusting or dismissing them: "
                 + "; ".join(f"position {d['plasmid_position']}"
-                            for d in uncertain[:3])
-                + ("…" if len(uncertain) > 3 else "") + ".")
+                            for d in blobs[:3])
+                + ("…" if len(blobs) > 3 else "") + ".")
+        if disputed:
+            parts.append(
+                f"{len(disputed)} difference(s) are contradicted by another "
+                "read of the same base and are not counted as mismatches: "
+                + "; ".join(
+                    f"position {d['plasmid_position']} "
+                    f"(read cleanly by {', '.join(d['contradicted_by'][:2])})"
+                    for d in disputed[:3])
+                + ("…" if len(disputed) > 3 else "")
+                + ". One of the two traces is wrong; look at both.")
+        return (" " + " ".join(parts)) if parts else ""
 
     if changing:
         state = "mismatch"
@@ -580,46 +783,63 @@ def verdict(reads: list[dict], plasmid_length: int,
             + "; ".join(d["text"] for d in changing[:4])
             + ("…" if len(changing) > 4 else "")
         ) + _silent_note() + _uncertain_note()
-    elif silent and not missing_total:
+    elif silent and not required_missing:
         state = "silent"
         explanation = (
-            f"The whole coding sequence, {cds_length} bp, was read at Q"
-            f"{MIN_QUALITY} or better. The protein is the intended one."
+            f"{_scope()} was read at Q{MIN_QUALITY} or better. The protein "
+            "is the intended one."
             + _silent_note()
             + " The plasmid differs from the designed sequence, but not in "
-              "what it encodes." + _uncertain_note() + _outside()
+              "what it encodes." + _rest_note() + _uncertain_note()
+            + _outside()
         )
-    elif not missing_total:
+    elif not required_missing:
         state = "confirmed"
         explanation = (
-            f"The whole coding sequence, {cds_length} bp, was read at Q"
-            f"{MIN_QUALITY} or better with no differences."
+            f"{_scope()} was read at Q{MIN_QUALITY} or better with no "
+            "differences."
         )
-        explanation += _uncertain_note()
+        explanation += _rest_note() + _uncertain_note()
         outside = len(differences) - len(in_cds)
         if outside:
             explanation += (f" {outside} difference(s) lie outside "
                             "the coding sequence.")
     else:
         state = "partial"
+        shown = insert_pct if judged_on_insert else pct
         explanation = (
-            f"{pct:.0f}% of the coding sequence was read"
+            f"{shown:.0f}% of "
+            + ("the ordered insert" if judged_on_insert
+               else "the coding sequence")
+            + " was read"
             + (", and the protein is unchanged where it was read."
                + _silent_note() if silent
                else ", with no differences where it was read.")
             + " Not yet covered: "
             + (", ".join(f"bases {g}" for g in gap_text[:4])
-               if gap_text else f"{missing_total} scattered bases")
+               if gap_text else f"{required_missing} scattered bases")
             + ". A second read from the other end usually closes this."
             + _uncertain_note()
         )
 
-    return {"state": state, "covered_pct": round(pct, 1),
-            "gaps": gap_text[:8], "n_differences": len(differences),
-            "n_in_cds": len(in_cds), "n_silent": len(silent),
-            "n_changing": len(changing), "n_uncertain": len(uncertain),
-            "explanation": explanation,
-            "cassettes": per_cassette if len(per_cassette) > 1 else []}
+    if redundant:
+        explanation += (
+            f" {'Read' if len(redundant) == 1 else 'Reads'} "
+            + ", ".join(redundant)
+            + (" adds" if len(redundant) == 1 else " add")
+            + " no coverage the others do not already have.")
+
+    out = {"state": state, "covered_pct": round(pct, 1),
+           "gaps": gap_text[:8], "n_differences": len(differences),
+           "n_in_cds": len(in_cds), "n_silent": len(silent),
+           "n_changing": len(changing), "n_uncertain": len(uncertain),
+           "explanation": explanation,
+           "redundant_reads": redundant,
+           "cassettes": per_cassette if len(per_cassette) > 1 else []}
+    if insert_pct is not None:
+        out["insert_covered_pct"] = round(insert_pct, 1)
+        out["insert_length"] = insert_total
+    return out
 
 
 # --------------------------------------------------------------------------

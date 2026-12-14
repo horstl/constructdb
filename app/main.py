@@ -2394,8 +2394,26 @@ def _coding_regions(construct) -> list:
             if found < 0:
                 continue
             start = found
+        # Where the ordered fragment sits inside this frame. On a
+        # His-tag or SUMO fusion most of the frame is vector: the
+        # sequencing is there to check what was synthesised, and the
+        # ordered sequence is the record of that. Several fragments for
+        # one cassette are located together, from the first to the last,
+        # since they are contiguous in the product.
+        insert_start = insert_length = None
+        ordered = (k.ordered_sequence or k.insert_sequence or "")
+        if ordered.strip():
+            placed = [sequencing.locate_insert(piece, plasmid)
+                      for piece in fragment_sequences(ordered)]
+            placed = [span for span in placed if span]
+            if placed:
+                low = min(span[0] for span in placed)
+                high = max(span[0] + span[1] for span in placed)
+                insert_start, insert_length = low, high - low
+
         out.append(sequencing.CodingRegion(
-            start, len(k.cds), "" if len(cassettes) == 1 else k.label))
+            start, len(k.cds), "" if len(cassettes) == 1 else k.label,
+            insert_start=insert_start, insert_length=insert_length or 0))
     return out
 
 

@@ -68,6 +68,64 @@ Benchling or anywhere else. It is stored apart from the reads and it never
 overrides a mismatch: a tick made before the reads came back cannot
 un-find a difference, and the page says so when the two disagree.
 
+### What has to be covered
+
+Every read is used, and coverage is the **union** of them: three reads
+that each cover a third of the gene confirm it between them, and the
+order they were uploaded in makes no difference.
+
+What has to be covered is **the fragment you ordered**, not the whole
+reading frame. On a His-tag or SUMO fusion most of the frame comes from
+the vector — the same bases in every construct built in it — and a
+primer that lands a few dozen bases downstream of the ATG would
+otherwise leave a construct stuck at "partly covered" for ever, over
+sequence that was never in question. If the vector were wrong there,
+every construct in that backbone would be wrong, which is not something
+one read of one clone can tell you. Both numbers are shown:
+
+    100.0% of the ordered insert read, 68.6% of the whole reading frame
+
+The ordered fragment is found by anchoring on an exact 25-base match and
+growing outwards, so it works whether the flanks were lost to a Type IIS
+digest or kept as Gibson homology. Where it cannot be located — an
+imported construct with no ordered sequence on record — the whole frame
+is used, as before.
+
+### Coverage means base calls, not the aligned span
+
+A read is credited with the positions where it has a **Q20-or-better
+base call**, not with everything it aligns over. The two are not the
+same: one real trace here aligned over 287 bases and had a usable call
+at 196 of them, in 45 separate stretches. Counting the span would have
+claimed 287 bases were "read at Q20 or better" when they were not.
+
+The per-read table shows both, so a weak trace is visible:
+
+    COVERS   2955–3242
+             196 bp at Q20+
+
+### A read that adds nothing says so
+
+If every position a read covers is already covered by the others, it is
+listed as adding nothing new. It usually means the same primer was used
+twice, and the comfort of "we have two reads" is not there.
+
+### When two reads disagree
+
+Differences are not simply pooled. If one read reports a difference at a
+base that another read has a Q20-or-better call for and reports as
+clean, that difference is marked **uncertain** rather than counted as a
+mismatch, and the explanation names the read that contradicts it:
+
+    1 difference(s) are contradicted by another read of the same base and
+    are not counted as mismatches: position 601 (read cleanly by
+    T7_fwd.ab1). One of the two traces is wrong; look at both.
+
+Nothing is hidden — the difference stays on the record and in the read's
+own row. What changes is that one poor trace no longer condemns a clone
+that a good read agrees with. A real mutation is in the plasmid, so
+every read covering it reports it, and nothing contradicts it.
+
 ### Looking at a read
 
 Each read has a fold-out holding an interactive viewer, drawn in the

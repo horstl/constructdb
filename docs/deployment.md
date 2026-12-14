@@ -282,6 +282,15 @@ whole by `create_all()` and never migrated at all.
 opens it, which is the only test here that exercises the path a running
 installation actually takes.
 
+Reads judged before coverage was counted from base calls keep the
+figures they were given: their stored reports have no record of where
+the trace was Q20 or better, and guessing would be worse than leaving
+them. `scripts/recheck_reads.py` re-reads the stored `.ab1` files and
+puts them on the current basis. Expect some coverage percentages to fall
+when you do — a weak read that aligned over 287 bases may only have had
+usable calls at 196 of them, and the old number counted the span.
+
+
 ## Two passwords: viewing and editing
 
 `CONSTRUCTDB_PASSWORD` is the editing password and the one the lab has
