@@ -91,6 +91,19 @@ digest or kept as Gibson homology. Where it cannot be located — an
 imported construct with no ordered sequence on record — the whole frame
 is used, as before.
 
+An ordered fragment does not end at the stop codon — it carries its
+overhang or its homology arm past it. Those bases are **reported but do
+not gate the verdict**: a gap out there is noted in the explanation, the
+same way a difference out there is already reported without being called
+a mismatch. Nothing outside the reading frame changes the protein. What
+has to be read is the part of the ordered fragment that codes for
+something.
+
+No figure reads 100% while anything is missing. One base short of a
+thousand is shown as 99.9%, not rounded up — "100% covered" beside a
+verdict of "partly covered" is a contradiction whether it arrives
+through arithmetic or through string formatting.
+
 ### Coverage means base calls, not the aligned span
 
 A read is credited with the positions where it has a **Q20-or-better

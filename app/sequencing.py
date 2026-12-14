@@ -562,6 +562,31 @@ def _read_positions(read: dict, n: int) -> set[int]:
     return {(start + k) % n for k in range(end - start)}
 
 
+def _say(value: float) -> str:
+    """A percentage as prose, which also must not round up to 100.
+
+    "100% of the ordered insert was read" next to "partly covered" is the
+    same contradiction as before, arrived at through string formatting
+    instead of through arithmetic.
+    """
+    if 99.0 < value < 100.0:
+        return f"{value:.1f}%"
+    return f"{value:.0f}%"
+
+
+def _pct(done: int, total: int, missing: int) -> float:
+    """A percentage that never says 100 while something is missing.
+
+    round(99.96, 1) is 100.0, and a figure of 100% next to a verdict of
+    "partly covered" reads as a contradiction rather than as rounding.
+    One base short is shown as 99.9, however many thousand there are.
+    """
+    value = round(100.0 * done / max(total, 1), 1)
+    if missing and value >= 100.0:
+        return 99.9
+    return value
+
+
 def _covered_positions(reads: list[dict], n: int) -> set[int]:
     covered: set[int] = set()
     for read in reads:
@@ -656,6 +681,8 @@ def verdict(reads: list[dict], plasmid_length: int,
     missing_total = 0
     insert_total = 0
     insert_missing = 0
+    insert_outside_gap = 0
+    insert_span_total = 0
     gap_text: list[str] = []
     per_cassette: list[dict] = []
 
@@ -685,30 +712,47 @@ def verdict(reads: list[dict], plasmid_length: int,
             ins_positions = [(region.insert_start + k) % plasmid_length
                              for k in range(region.insert_length)]
             ins_missing = [p for p in ins_positions if p not in covered]
-            insert_total += region.insert_length
-            insert_missing += len(ins_missing)
+
+            # What the verdict waits for is the ordered sequence that
+            # codes for something. An ordered fragment does not stop at
+            # the stop codon -- it carries its overhang or its homology
+            # arm past it -- and those few bases are not what anyone is
+            # checking. A difference out there is already reported
+            # without being called a mismatch, so a gap out there should
+            # not hold the verdict back either. It is still counted and
+            # still shown; it just does not gate.
+            coding_here = {(region.start + k) % plasmid_length
+                           for k in range(region.length)}
+            gating = [p for p in ins_positions if p in coding_here]
+            insert_span_total += region.insert_length
+            insert_total += len(gating)
+            insert_missing += len([p for p in gating if p not in covered])
+            outside_gap = len(ins_missing) - len(
+                [p for p in gating if p not in covered])
+            if outside_gap:
+                insert_outside_gap += outside_gap
 
         entry = {
             "label": region.label,
-            "covered_pct": round(100.0 * (region.length - len(missing))
-                                 / max(region.length, 1), 1),
+            "covered_pct": _pct(region.length - len(missing), region.length,
+                                len(missing)),
         }
         if ins_missing is not None:
-            entry["insert_covered_pct"] = round(
-                100.0 * (region.insert_length - len(ins_missing))
-                / max(region.insert_length, 1), 1)
+            short = len([p for p in gating if p not in covered])
+            entry["insert_covered_pct"] = _pct(
+                len(gating) - short, len(gating), short)
         per_cassette.append(entry)
 
     cds_length = total
-    pct = 100.0 * (total - missing_total) / max(total, 1)
+    pct = _pct(total - missing_total, total, missing_total)
 
     # What has to be covered before the construct counts as read. Where
     # the ordered fragment is known, that is the thing: the rest of the
     # frame is vector, identical in every construct made from it, and if
     # it were wrong the vector stock would be wrong rather than this
     # clone. Where it is not known, the whole frame stands, as before.
-    insert_pct = (100.0 * (insert_total - insert_missing)
-                  / max(insert_total, 1)) if insert_total else None
+    insert_pct = (_pct(insert_total - insert_missing, insert_total,
+                       insert_missing) if insert_total else None)
     judged_on_insert = bool(insert_total)
     required_missing = insert_missing if judged_on_insert else missing_total
 
@@ -719,11 +763,22 @@ def verdict(reads: list[dict], plasmid_length: int,
                 f"{cds_length} bp reading frame,")
 
     def _rest_note() -> str:
-        if not judged_on_insert or not missing_total:
-            return ""
-        return (f" {pct:.0f}% of the whole reading frame is covered; the "
+        parts = []
+        if judged_on_insert and missing_total:
+            parts.append(
+                f"{_say(pct)} of the whole reading frame is covered; the "
                 "remainder is vector sequence, which this construct shares "
                 "with every other one built in it.")
+        if insert_outside_gap:
+            # The ordered fragment runs past the stop codon by its
+            # overhang or its homology arm. Those bases are reported but
+            # do not hold the verdict back, the same way a difference out
+            # there is reported without being called a mismatch.
+            parts.append(
+                f"{insert_outside_gap} base(s) of the ordered sequence "
+                "lying outside the reading frame were not read; nothing "
+                "out there changes the protein.")
+        return (" " + " ".join(parts)) if parts else ""
 
     # A difference inside the coding sequence that does not change the
     # amino acid is a different finding from one that does, and only the
@@ -808,7 +863,7 @@ def verdict(reads: list[dict], plasmid_length: int,
         state = "partial"
         shown = insert_pct if judged_on_insert else pct
         explanation = (
-            f"{shown:.0f}% of "
+            f"{_say(shown)} of "
             + ("the ordered insert" if judged_on_insert
                else "the coding sequence")
             + " was read"

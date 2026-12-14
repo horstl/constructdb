@@ -445,6 +445,49 @@ def main() -> int:
               "vector sequence" in v["explanation"],
               v["explanation"][-90:])
 
+    print("ordered sequence past the stop codon does not hold it back:")
+    # An ordered fragment does not end at the stop codon: it carries its
+    # overhang or homology arm past it. Requiring those bases to be read
+    # held a construct at "partly covered" while reporting 100% of the
+    # reading frame, which looks like a contradiction and is one.
+    if span:
+        ins_start, ins_len = span
+        tail = (ins_start + ins_len) - (cds_start + 1164)
+        check("the ordered insert does run past the reading frame",
+              tail > 0, f"{tail} bp past the stop")
+        _clear_reads()
+        whole, qw = read_of(plasmid, start=cds_start - 40, length=1164 + 40,
+                            tail_from=1164 + 40, rng=random.Random(1))
+        upload([("whole_orf.ab1", build(whole, qw, "T7"))], primer="T7")
+        st = construct_state()
+        v = st["verification"]
+        check("a read covering the whole frame confirms the construct",
+              st["state"] == "confirmed",
+              f"{st['state']}, insert {v.get('insert_covered_pct')}%, "
+              f"frame {v['covered_pct']}%")
+        check("and the base past the stop is accounted for, not ignored",
+              "outside the reading frame" in v["explanation"],
+              v["explanation"][-90:])
+
+    print("no figure reads 100% while something is missing:")
+    _clear_reads()
+    short, qs2 = read_of(plasmid, start=cds_start - 40, length=1164,
+                         tail_from=1130, rng=random.Random(1))
+    upload([("short.ab1", build(short, qs2, "T7"))], primer="T7")
+    v = construct_state()["verification"]
+    partial = construct_state()["state"] != "confirmed"
+    check("the construct is not confirmed", partial,
+          construct_state()["state"])
+    if partial:
+        check("the frame figure is below 100", v["covered_pct"] < 100.0,
+              f"{v['covered_pct']}%")
+        check("the insert figure is below 100",
+              v.get("insert_covered_pct", 0) < 100.0,
+              f"{v.get('insert_covered_pct')}%")
+        check("and the prose does not say 100% either",
+              "100% of" not in v["explanation"],
+              v["explanation"][:70])
+
     print("a read that adds nothing is said to add nothing:")
     _clear_reads()
     upload([("wide.ab1", build(fwd, q, "T7"))])
