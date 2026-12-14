@@ -36,7 +36,26 @@ from Bio.Seq import Seq
 
 # Below this, a base call is not trusted enough to report a difference
 # against the expected sequence. Q20 is one error in a hundred.
+# Two different questions, and they do not want the same answer.
+#
+# MIN_QUALITY is what it takes to CALL a difference real. Phred is a log
+# scale: Q20 is one wrong base in a hundred, Q15 is one in thirty-two.
+# Over three hundred simulated reads of a clone that is actually correct,
+# dropping this to 15 took the share of reads reporting a false
+# difference from 36% to 76%. A verdict that cries wolf on three reads in
+# four is worse than no verdict, so this stays at 20.
+#
+# COVERAGE_QUALITY is what it takes to say a base was READ. That is a
+# much weaker claim and the risk runs the other way: a miscall shows up
+# as a disagreement, not as false agreement, so admitting Q15 bases to
+# the coverage count buys reach almost for free. On the lab's own weak
+# trace it added 69 bases; across simulated reads, about 5%.
+#
+# What must not happen is a base counted as covered while a disagreement
+# at it is thrown away. A substitution between the two thresholds is
+# therefore kept and marked uncertain, never silently dropped.
 MIN_QUALITY = 20
+COVERAGE_QUALITY = 15
 
 # A read must align at least this well to be considered the same construct
 # at all, rather than a read of something else entirely.
@@ -447,7 +466,7 @@ def check_read(data: bytes, filename: str, reference: str,
         column["ref"] % n
         for column in _columns(nice, align_start, trimmed_quality, strand,
                                len(trimmed))
-        if column["quality"] >= MIN_QUALITY
+        if column["quality"] >= COVERAGE_QUALITY
         and column["kind"] in ("match", "substitution")})
     for position in confident:
         if (result.confident_spans
@@ -466,22 +485,34 @@ def check_read(data: bytes, filename: str, reference: str,
         # deletion inside a dye blob disappears from the record
         # altogether, which is the one failure nobody would notice. Gaps
         # are reported whatever their quality and marked instead.
-        if qual < MIN_QUALITY and kind == "substitution":
+        # Below the coverage floor the base was never claimed to be read,
+        # so a disagreement there says nothing and is dropped. Between the
+        # two thresholds the position *is* counted as covered, so the
+        # disagreement has to be shown -- marked uncertain below, so it is
+        # visible without condemning the clone.
+        if qual < COVERAGE_QUALITY and kind == "substitution":
             continue
         position = ref_index % n
         difference = Difference(
             kind=kind, plasmid_position=position + 1, expected=expected,
             observed=observed, quality=qual, read_position=read_index + 1,
         )
-        # Only for gaps. A substitution stands on its own base call, which
-        # is already above Q20 to be here at all; an indel also depends on
-        # the aligner having placed the gap correctly, and that placement
-        # is what poor neighbouring calls undermine.
         if kind in ("insertion", "deletion"):
+            # An indel also depends on the aligner having placed the gap
+            # correctly, and that placement is what poor neighbouring
+            # calls undermine -- so the flanks are weighed as well as the
+            # call itself.
             difference.flank_quality = _flank_quality(
                 trimmed_quality, read_index, strand, len(trimmed))
             difference.uncertain = (difference.flank_quality < MIN_QUALITY
                                     or qual < MIN_QUALITY)
+        else:
+            # A substitution stands on its own base call. Between the
+            # coverage floor and the calling threshold the base counts as
+            # read but is not firm enough to condemn a clone on: shown and
+            # counted, never decisive. Q15 is one wrong base in thirty-two
+            # and a 900-base read has plenty of them.
+            difference.uncertain = qual < MIN_QUALITY
         for region in coding:
             offset = (position - region.start) % n
             if offset >= region.length:
@@ -506,7 +537,7 @@ def check_read(data: bytes, filename: str, reference: str,
         unsure = sum(1 for d in result.differences if d.uncertain)
         result.message = (
             f"{len(result.differences)} difference(s) from the expected "
-            f"sequence at Q{MIN_QUALITY} or better"
+            f"sequence at Q{COVERAGE_QUALITY} or better"
             + (f", {unsure} of them gap(s) called next to poor base calls "
                "and shown for inspection rather than counted." if unsure
                else ".")
@@ -841,7 +872,8 @@ def verdict(reads: list[dict], plasmid_length: int,
     elif silent and not required_missing:
         state = "silent"
         explanation = (
-            f"{_scope()} was read at Q{MIN_QUALITY} or better. The protein "
+            f"{_scope()} was read at Q{COVERAGE_QUALITY} or better. The "
+            "protein "
             "is the intended one."
             + _silent_note()
             + " The plasmid differs from the designed sequence, but not in "
@@ -851,7 +883,7 @@ def verdict(reads: list[dict], plasmid_length: int,
     elif not required_missing:
         state = "confirmed"
         explanation = (
-            f"{_scope()} was read at Q{MIN_QUALITY} or better with no "
+            f"{_scope()} was read at Q{COVERAGE_QUALITY} or better with no "
             "differences."
         )
         explanation += _rest_note() + _uncertain_note()
@@ -1037,5 +1069,6 @@ def trace_view(data: bytes, filename: str, reference: str,
         "trimmed_to": display_to,
         "columns": columns,
         "min_quality": MIN_QUALITY,
+        "coverage_quality": COVERAGE_QUALITY,
         "colours": CHANNEL_COLOURS,
     }

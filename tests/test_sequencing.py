@@ -445,6 +445,49 @@ def main() -> int:
               "vector sequence" in v["explanation"],
               v["explanation"][-90:])
 
+    print("reading and calling use different quality thresholds:")
+    # Phred is a log scale: Q20 is one wrong base in a hundred, Q15 one in
+    # thirty-two. Counting a Q15 base as read is a weak claim and buys
+    # reach; calling a difference real on one is a strong claim and over
+    # three hundred simulated reads of a correct clone it took the share
+    # reporting a false difference from 36% to 76%. Hence two numbers.
+    from app.sequencing import COVERAGE_QUALITY, MIN_QUALITY  # noqa
+    check("the calling threshold is the stricter of the two",
+          MIN_QUALITY > COVERAGE_QUALITY,
+          f"call Q{MIN_QUALITY}, cover Q{COVERAGE_QUALITY}")
+
+    _clear_reads()
+    # a patch of middling quality, with a protein-changing difference in it
+    pos, repl = find_substitution(plasmid, cds_start, silent=False)
+    offset = pos - (cds_start - 50)
+    marginal, qm = read_of(
+        plasmid, start=cds_start - 50, length=800, tail_from=760,
+        mutations={offset: repl},
+        low_quality=(offset - 4, offset + 5), low_quality_value=17,
+        rng=random.Random(1))
+    upload([("marginal.ab1", build(marginal, qm, "mar"))], primer="T7")
+    st = construct_state()
+    v = st["verification"]
+    reports = _reports()
+    marginal_diffs = [d for r in reports for d in r.get("differences", [])
+                      if d.get("plasmid_position") == pos + 1]
+    from app.sequencing import _read_positions
+    check("a Q17 base still counts as read",
+          any(pos % len(plasmid) in _read_positions(r, len(plasmid))
+              for r in reports),
+          "the coverage floor is below the calling threshold")
+    check("the difference on it is reported, not silently dropped",
+          marginal_diffs, f"{len(marginal_diffs)} at that position")
+    if marginal_diffs:
+        check("but it is marked uncertain rather than decisive",
+              all(d.get("uncertain") for d in marginal_diffs),
+              str([(d.get("quality"), d.get("uncertain"))
+                   for d in marginal_diffs]))
+    check("so the construct is not called a mismatch on it",
+          st["state"] != "mismatch", st["state"])
+    check("and the explanation still mentions it",
+          v["n_uncertain"] >= 1, f"uncertain={v['n_uncertain']}")
+
     print("ordered sequence past the stop codon does not hold it back:")
     # An ordered fragment does not end at the stop codon: it carries its
     # overhang or homology arm past it. Requiring those bases to be read

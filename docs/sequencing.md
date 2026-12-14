@@ -104,6 +104,42 @@ thousand is shown as 99.9%, not rounded up — "100% covered" beside a
 verdict of "partly covered" is a contradiction whether it arrives
 through arithmetic or through string formatting.
 
+### Two quality thresholds, not one
+
+Phred quality is a log scale: **Q20 is one wrong base in a hundred, Q15
+is one in thirty-two**. Reading a base and calling a difference on it are
+different claims, and they do not want the same threshold.
+
+| | threshold | why |
+| --- | --- | --- |
+| counts as **read** | Q15 | a weak claim; a miscall shows up as a disagreement, not as false agreement, so admitting marginal bases buys reach cheaply |
+| counts as a **real difference** | Q20 | a strong claim; this is what decides whether a clone is thrown away |
+
+The numbers come from measurement, not taste. Over 300 simulated reads
+of a clone that is **actually correct**, with Phred-calibrated errors:
+
+| calling threshold | reads reporting a false difference |
+| --- | --- |
+| Q25 | 8.7% |
+| Q20 | 36.0% |
+| Q15 | 75.7% |
+
+Dropping the calling threshold to Q15 would mean three reads in four
+flagging a difference on a construct that is perfectly correct. A
+verdict that cries wolf that often is worse than no verdict. (The
+absolute percentages depend on how harsh the simulated tail is — two
+real traces from the lab gave none at all — but the *ratios* between
+thresholds are the robust part, and they are stark.)
+
+Lowering the **coverage** floor to Q15 costs nothing and gains about 5%
+more usable sequence; on one weak real trace it added 69 bases.
+
+A substitution between the two thresholds is neither dropped nor
+decisive: the base counts as read, the disagreement is shown and
+counted, and it is marked **uncertain**. Nothing is silently discarded
+just because it was marginal — which is the failure that would be
+impossible to notice.
+
 ### Coverage means base calls, not the aligned span
 
 A read is credited with the positions where it has a **Q20-or-better
