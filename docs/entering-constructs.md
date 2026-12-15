@@ -38,6 +38,20 @@ would not synthesise it whole, go into the same box: paste them as FASTA
 or separated by a blank line. A line-wrapped sequence is still one
 fragment, since wrapping is how every tool exports.
 
+Separators are forgiving, because they have to be: a sequence wrapped
+across lines and two sequences on consecutive lines look identical. For
+Golden Gate it does not matter — fragments pasted one after another,
+separated by a space, a newline or nothing at all, are still read as
+fragments. The stretch between two separately ordered fragments is made
+of their flanks and still carries both recognition sites, so it could
+never survive the reaction; it is the join, not sequence, and it is
+dropped. The record says when this happened.
+
+That is also how a genuine internal site is still caught: its
+recognition sequence sits inside a piece at one end of the digest, with
+the remaining pieces failing to meet, and the assembly is refused with
+the advice to domesticate it.
+
 The order they are pasted in does not matter. For Golden Gate the order
 is read off the overhangs, and for Gibson off the terminal homology; a
 fragment entered as its reverse complement is placed the right way round

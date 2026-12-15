@@ -373,16 +373,14 @@ def golden_gate(vector: str, insert, enzyme_name) -> AssemblyResult:
                     f"{which.capitalize()} is not flanked by two {label} "
                     "sites in the orientation needed to release a fragment "
                     "with two overhangs.")
+
             if len(cut) > 1:
-                raise AssemblyError(
-                    f"{which.capitalize()} is cut into {len(cut)} pieces by "
-                    f"{label}: it carries an internal site as well as its "
-                    "flanks. Domesticate the internal site(s) before "
-                    "ordering.")
-            piece = cut[0]
-            piece.token = next(counter)
-            owner[piece.token] = group_index
-            pieces.append(piece)
+                cut = _unjoin(cut, enzymes, which, notes)
+
+            for piece in cut:
+                piece.token = next(counter)
+                owner[piece.token] = group_index
+                pieces.append(piece)
 
     all_products = _circular_products(vec_frags, pieces, enzymes)
 
@@ -518,6 +516,59 @@ def golden_gate(vector: str, insert, enzyme_name) -> AssemblyResult:
         insert_spans=insert_spans,
         backbone_spans=backbone_spans,
     ), vector)
+
+
+def _unjoin(cut: list[Fragment], enzymes: list[TypeIIS], which: str,
+            notes: list[str]) -> list[Fragment]:
+    """Tell fragments pasted together from one fragment with an internal site.
+
+    Both look the same at first: one sequence that digests into several
+    pieces with an overhang at each end. They are told apart by what the
+    pieces still carry.
+
+    Two fragments written one after another -- separated by a space, a
+    newline, or nothing at all -- leave a short piece between them made of
+    their two flanks, and that piece still holds both recognition
+    sequences. It could never be part of a product, because the enzyme
+    would cut it again; it is not a fragment at all, it is the join. The
+    real fragments either side of it are clean and their overhangs meet.
+
+    A genuine internal site leaves its recognition sequence inside a piece
+    at one end of the digest, with nothing of the sequence beyond it, and
+    the remaining pieces do not meet. That is the case worth refusing,
+    and the one the error message was written for.
+    """
+    sites = [e.recognition for e in enzymes]
+    sites += [revcomp(site) for site in sites]
+
+    def bears(fragment: Fragment) -> bool:
+        return any(site in fragment.seq for site in sites)
+
+    joins = [i for i, piece in enumerate(cut) if bears(piece)]
+    clean = [piece for piece in cut if not bears(piece)]
+
+    spacer_shaped = bool(joins) and all(
+        0 < i < len(cut) - 1
+        and not bears(cut[i - 1]) and not bears(cut[i + 1])
+        and cut[i - 1].right_overhang == cut[i + 1].left_overhang
+        for i in joins)
+
+    if spacer_shaped and len(clean) > 1:
+        notes.append(
+            f"{which.capitalize()} was read as {len(clean)} fragments "
+            "written one after another: the stretches between them hold "
+            f"both {'/'.join(e.name for e in enzymes)} sites and are the "
+            "flanks, not sequence. Separate fragments with a blank line "
+            "or paste them as FASTA to be explicit.")
+        return clean
+
+    raise AssemblyError(
+        f"{which.capitalize()} is cut into {len(cut)} pieces by "
+        f"{'/'.join(e.name for e in enzymes)}: it carries an internal site "
+        "as well as its flanks. Domesticate the internal site(s) before "
+        "ordering. (If this was meant to be several fragments, separate "
+        "them with a blank line: pasted end to end they cannot be told "
+        "from one fragment that needs domesticating.)")
 
 
 def _circular_products(vec_frags: list[Fragment], pieces: list[Fragment],

@@ -138,6 +138,42 @@ def main() -> int:
               f"{got.insert_spans}")
     print()
 
+    print("fragments pasted end to end are still read as fragments:")
+    # Two fragments separated by a space, or by a single newline, or by
+    # nothing, look to any splitter exactly like one wrapped sequence.
+    # They are told apart afterwards instead: the stretch between two
+    # separately ordered fragments is made of their flanks and still
+    # holds both recognition sites, so it could never survive the
+    # reaction. It is the join, not sequence.
+    vec2, two, _ = build_series_fixture(2)
+    proper = golden_gate(vec2, [two], "BsaI").sequence
+    for label, text in [("a space", " ".join(two)),
+                        ("a newline", "\n".join(two)),
+                        ("nothing at all", "".join(two)),
+                        ("line wrapping and no blank line",
+                         "\n".join("\n".join(f[i:i + 60]
+                                             for i in range(0, len(f), 60))
+                                   for f in two))]:
+        pieces = [s for _, s in split_fragments(text)]
+        got = golden_gate(vec2, [pieces], "BsaI")
+        check(f"separated by {label}", got.sequence == proper,
+              f"{len(got.sequence)} bp vs {len(proper)} bp")
+    note = " ".join(golden_gate(vec2, [[" ".join(two)]], "BsaI").notes)
+    check("and the record says they were read that way",
+          "one after another" in note, note[:80])
+
+    print("but a real internal site is still refused:")
+    _, one_frag, _ = build_golden_gate_fixture()
+    mid = len(one_frag) // 2
+    refuses("an internal BsaI site in the middle",
+            lambda: golden_gate(vec2, one_frag[:mid] + "GGTCTCAtacg"
+                                + one_frag[mid:], "BsaI"),
+            "domesticate")
+    refuses("an internal BsaI site near the start",
+            lambda: golden_gate(vec2, one_frag[:40] + "GGTCTCAtacg"
+                                + one_frag[40:], "BsaI"),
+            "domesticate")
+
     print("the order comes from the overhangs, not from the order entered:")
     vec, frags, _ = build_series_fixture(4)
     forward = golden_gate(vec, [frags], "BsaI").sequence
