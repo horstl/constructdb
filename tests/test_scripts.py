@@ -14,6 +14,7 @@ and the rule they resolve it with is the same rule the application uses.
 
 import os
 import subprocess
+import textwrap
 import sys
 import tempfile
 from pathlib import Path
@@ -116,6 +117,44 @@ def main() -> int:
                         "--data-dir", str(real))
     code2, by_env = run("recompute_properties.py", "--dry-run", env=env)
     check("same output", by_flag == by_env and code == code2 == 0)
+
+    print("a script that cannot write says so before doing any work:")
+    # SQLite reports a read-only database at the first write, which for a
+    # script that reads everything and changes it at the end is after all
+    # the work, as a traceback, with nothing written. The check runs
+    # before that. It is exercised here with os.access patched, because
+    # the tests may well be running as root, and root is allowed to write
+    # to a file whose permission bits forbid it.
+    probe = textwrap.dedent("""
+        import os, sys
+        sys.path.insert(0, %r)
+        import _target
+        deny = set(sys.argv[2].split("|"))
+        real = os.access
+        os.access = lambda p, m: False if str(p) in deny else real(p, m)
+        _target.resolve(sys.argv[1], writing=True)
+        print("resolved")
+    """) % str(ROOT / "scripts")
+    probe_path = Path(tmp) / "probe.py"
+    probe_path.write_text(probe)
+    db = real / "constructdb.sqlite3"
+    for label, deny in [("the database file", str(db)),
+                        ("the directory", str(real)),
+                        ("both", f"{db}|{real}")]:
+        out = subprocess.run([sys.executable, str(probe_path), str(real), deny],
+                             capture_output=True, text=True)
+        check(f"refuses when {label} is not writable",
+              out.returncode == 2, f"exit {out.returncode}")
+        check(f"  and says nothing was changed ({label})",
+              "Nothing has been changed" in out.stderr,
+              out.stderr.strip().splitlines()[:1])
+        check(f"  and names the user to run it as ({label})",
+              "sudo -u" in out.stderr)
+    out = subprocess.run([sys.executable, str(probe_path), str(real), "none"],
+                         capture_output=True, text=True)
+    check("and allows it when everything is writable",
+          out.returncode == 0 and "resolved" in out.stdout,
+          out.stderr[-80:])
 
     print()
     if failures:

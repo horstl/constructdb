@@ -80,6 +80,42 @@ def resolve(data_dir: str | None = None, *, writing: bool,
     if not quiet:
         print(f"database: {path}")
 
+    # Can this process write at all? SQLite does not find that out
+    # until the first write, which for a script that reads everything
+    # and changes it at the end means a page of work, a page of
+    # traceback, and nothing written. Check before any of that, and
+    # before the root question below, which is a narrower one.
+    #
+    # The directory matters as much as the file: SQLite puts its -wal and
+    # -shm beside the database, so a writable file in a directory one
+    # cannot write to is still a read-only database.
+    if writing:
+        try:
+            owner = path.owner()
+        except Exception:                           # noqa: BLE001
+            owner = None
+        blocked = []
+        if not os.access(path, os.W_OK):
+            blocked.append(str(path))
+        if not os.access(path.parent, os.W_OK):
+            blocked.append(f"{path.parent}/ "
+                           "(needed for the -wal and -shm files)")
+        if blocked:
+            print(file=sys.stderr)
+            print("Cannot write to the database. Nothing has been "
+                  "changed.", file=sys.stderr)
+            for item in blocked:
+                print(f"    no write access: {item}", file=sys.stderr)
+            if owner:
+                print(file=sys.stderr)
+                print(f"It belongs to {owner}. Run this as that user:",
+                      file=sys.stderr)
+                print(f"    sudo -u {owner} {sys.executable} "
+                      f"{' '.join(sys.argv)}", file=sys.stderr)
+            print(file=sys.stderr)
+            print("(--dry-run needs no write access.)", file=sys.stderr)
+            sys.exit(2)
+
     # Writing as root leaves root-owned -wal and -shm files beside the
     # database, and the service, which runs as another user, then cannot
     # write to its own database. A read-only pass is harmless.
