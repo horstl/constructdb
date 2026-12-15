@@ -291,6 +291,19 @@ when you do — a weak read that aligned over 287 bases may only have had
 usable calls at 196 of them, and the old number counted the span.
 
 
+If any vector uses the SUMO protease step, run `fix_sumo_recipe.py`
+before `recompute_properties.py`. The old preset matched a bare `GG` and
+took the *last* copy, which in an insert carrying a GS linker is inside
+the protein rather than at the end of the SUMO domain. The mature
+protein was then a short C-terminal remnant, and the mass, extinction
+coefficient and A280 shown for the construct were all computed from it.
+The script rewrites only recipes that hold exactly the old definition:
+
+    .venv/bin/python scripts/fix_sumo_recipe.py --dry-run
+    .venv/bin/python scripts/fix_sumo_recipe.py
+    .venv/bin/python scripts/recompute_properties.py --dry-run
+
+
 ## Two passwords: viewing and editing
 
 `CONSTRUCTDB_PASSWORD` is the editing password and the one the lab has

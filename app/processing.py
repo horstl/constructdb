@@ -67,9 +67,26 @@ CLEAVAGE_PRESETS: list[dict] = [
     {
         "key": "sumo",
         "label": "SUMO protease / Ulp1 (N-terminal SUMO tag)",
-        "hint": "Cuts after the SUMO diglycine, leaving no scar.",
-        "step": {"name": "SUMO protease", "motif": "GG", "cut_after": 2,
-                 "terminus": "N", "required": True, "occurrence": "last"},
+        "hint": "Cuts after the diglycine that ends the SUMO domain, "
+                "leaving no scar. Matches yeast Smt3 (...EQIGG) and human "
+                "SUMO1 (...EQTGG), SUMO2 and SUMO3 (...QQTGG).",
+        # The motif is the last five residues of the SUMO domain, not the
+        # bare diglycine. Ulp1 reads the fold rather than a linear site,
+        # so any short stand-in is a compromise -- but "GG" is the wrong
+        # one: a GS linker in the insert holds a dozen of them, and
+        # whichever copy such a motif picks, it will sometimes be one
+        # inside the protein. Cutting there removes most of what was
+        # made, and does it quietly, since the mass, extinction
+        # coefficient and A280 are all then computed from the remnant.
+        #
+        # Five residues are enough to be unique in practice and still
+        # cover the SUMO proteins people actually fuse to. The C-terminal
+        # sequences are from UniProt: Smt3 Q12306 (...DIIEAHREQIGG),
+        # SUMO1 P63165 (...DVIEVYQEQTGG), SUMO2 P61956 and SUMO3 P55854
+        # (...DTIDVFQQQTGG). For an engineered variant that does not
+        # match, put its own C-terminus in the advanced field.
+        "step": {"name": "SUMO protease", "motif": "[EQ]Q[IT]GG",
+                 "cut_after": "end", "terminus": "N", "required": True},
     },
     {
         "key": "tev_n",
@@ -364,10 +381,18 @@ def apply_processing(protein: str, recipe: list[dict]) -> tuple[str, list[Cleava
             continue
 
         if len(hits) > 1:
-            warnings.append(
-                f"{name}: {len(hits)} copies of {motif} present; "
-                f"using the {occurrence} one. Check for an unintended internal site."
-            )
+            warning = (f"{name}: {len(hits)} copies of {motif} present; "
+                       f"using the {occurrence} one.")
+            if occurrence != "first" and terminus == "N":
+                # The site of an N-terminal tag is near the N-terminus by
+                # construction. Taking a later copy cuts into the protein
+                # itself, which is how a short motif like GG -- common in a
+                # GS linker -- ends up removing most of what was made.
+                warning += (" An N-terminal tag is cleaved at the first "
+                            "copy; a later one lies inside the protein.")
+            else:
+                warning += " Check for an unintended internal site."
+            warnings.append(warning)
         pos = hits[0] if occurrence == "first" else hits[-1]
 
         # "end" means cut at the end of whatever the motif matched, which is

@@ -119,6 +119,42 @@ def main() -> int:
           wrong != PROTEIN and len(wrong) < len(PROTEIN),
           "the trap the skill now warns about, rather than recommends")
 
+    # The presets in the application, not the recipes in the skill.
+    # These are what somebody ticks a box for, and for a long time the
+    # SUMO one shipped the very trap the skill warns about: motif GG with
+    # occurrence "last". The documentation was right and nothing checked
+    # that the code agreed with it.
+    from app.processing import CLEAVAGE_PRESETS
+
+    for preset in CLEAVAGE_PRESETS:
+        step = preset["step"]
+        motif = step.get("motif", "")
+        if step.get("terminus", "N").upper() != "N":
+            continue
+        if step.get("occurrence", "first") != "first":
+            check(f"preset {preset['key']}: an N-terminal cut takes the "
+                  "first copy", False,
+                  f"occurrence {step.get('occurrence')!r} cuts into the "
+                  "protein when the motif occurs again")
+        check(f"preset {preset['key']}: motif {motif!r} is specific enough",
+              len(motif.replace("^", "")) >= 2,
+              f"{len(motif)} characters")
+
+    sumo_preset = next(p for p in CLEAVAGE_PRESETS if p["key"] == "sumo")
+    # The real C-termini, from UniProt: Smt3 Q12306, SUMO1 P63165,
+    # SUMO2 P61956, SUMO3 P55854.
+    for name, tail in [("Smt3", "DNDIIEAHREQIGG"),
+                       ("SUMO1", "DVIEVYQEQTGG"),
+                       ("SUMO2/3", "DTIDVFQQQTGG")]:
+        # a passenger with a GS linker, which is what broke it in practice
+        passenger = "HDELLKVVK" + "GGGGS" * 4 + "NLKVEFYNSNPSDTT"
+        mature, _, warn = run([sumo_preset["step"]],
+                              "MGHHHHHHHHHHGS" + tail + passenger)
+        check(f"the SUMO preset cuts {name} at its diglycine",
+              mature == passenger, f"{len(mature)} aa left")
+        check(f"  and says nothing alarming about {name}", not warn,
+              "; ".join(warn)[:70] if warn else "no warnings")
+
     # C-terminal
     ctag = next(r for r in blocks
                 if r[0]["name"] == "TEV" and r[0]["terminus"] == "C")
