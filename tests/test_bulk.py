@@ -34,7 +34,7 @@ from sqlalchemy import select                              # noqa: E402
 
 from app.db import SessionLocal                            # noqa: E402
 from app.main import app                                   # noqa: E402
-from app.models import Construct, Person                   # noqa: E402
+from app.models import Construct, ExpressionRecord, Person                   # noqa: E402
 from app.revisions import history as rev_history           # noqa: E402
 from tests.build_fixtures import (END_ANCHOR_GG,           # noqa: E402
                                   build_golden_gate_fixture)
@@ -216,6 +216,106 @@ def main() -> int:
                       files={"workbook": ("x.xlsx", b"not a spreadsheet")})
     check("a file that is not a spreadsheet is refused",
           bad.status_code == 400, str(bad.status_code))
+
+    print()
+    print("the Expression sheet: edit the runs that are there, add the rest")
+    # one run to edit, so there is something on the sheet
+    client.post("/constructs/PET-0001/expression",
+                data={"host": "E. coli", "strain": "BL21(DE3)",
+                      "outcome": "soluble", "soluble_fraction": "1"})
+    book = download()
+    sheet = book["Expression"]
+    col = columns(sheet)
+    check("the sheet carries a key column", "Record" in col,
+          "without it a reordered sheet cannot be matched back")
+    sheet.cell(2, col["Medium"]).value = "TB"
+    sheet.cell(2, col["Soluble (0-1)"]).value = 0.5
+    sheet.cell(2, col["Yield (mg/L)"]).value = 37
+    # a run typed in with no record number: a new one
+    sheet.cell(3, col["Construct"]).value = "PET-0002"
+    sheet.cell(3, col["Host"]).value = "E. coli"
+    sheet.cell(3, col["Outcome"]).value = "insoluble"
+    sheet.cell(3, col["Soluble (0-1)"]).value = 0
+    # a record number that belongs to no run of this construct
+    sheet.cell(4, col["Record"]).value = 9999
+    sheet.cell(4, col["Construct"]).value = "PET-0003"
+    sheet.cell(4, col["Host"]).value = "E. coli"
+    page = upload(book).text
+    check("a mangled record number is reported, not invented",
+          "9999" in page)
+    check("the new run is marked as an addition", "new record" in page)
+    client.post("/export/update/apply",
+                data={"plan_json": plan_from(page), "changed_by": "hl"})
+
+    with SessionLocal() as session:
+        runs = session.scalars(select(ExpressionRecord)
+                               .order_by(ExpressionRecord.id)).all()
+        check("the existing run was edited, not duplicated",
+              len(runs) == 2, f"{len(runs)} run(s)")
+        first = runs[0]
+        check("its text column changed", first.medium == "TB", first.medium)
+        check("its number column is stored as a number",
+              first.yield_mg_per_l == 37.0, repr(first.yield_mg_per_l))
+        check("0.5 from the spreadsheet is 0.5 in the database",
+              first.soluble_fraction == "0.5", repr(first.soluble_fraction))
+        check("the blank-key row became a new run",
+              len(runs) > 1 and runs[1].outcome == "insoluble",
+              runs[1].outcome if len(runs) > 1 else "")
+        check("and 0 is kept, not read as empty",
+              len(runs) > 1 and runs[1].soluble_fraction == "0",
+              repr(runs[1].soluble_fraction) if len(runs) > 1 else "")
+        check("the row with the bad key created nothing",
+              all(r.construct.identifier != "PET-0003" for r in runs))
+
+    print()
+    print("the Publications sheet: correct a citation, add a paper")
+    client.post("/constructs/PET-0001/edit", data={
+        "name": "variant 0", "comment": "", "expression_notes": "",
+        "elabftw_url": "", "benchling_url": "", "ordered_from": "",
+        "order_date": "", "doi": "10.1038/s41586-025-01234-5",
+        "citation": "Old citation"})
+    book = download()
+    sheet = book["Publications"]
+    col = columns(sheet)
+    sheet.cell(2, col["Citation"]).value = "Corrected citation"
+    sheet.cell(3, col["Construct"]).value = "PET-0002"
+    sheet.cell(3, col["DOI"]).value = "10.1126/science.abc1234"
+    sheet.cell(3, col["Citation"]).value = "A second paper"
+    page = upload(book).text
+    client.post("/export/update/apply",
+                data={"plan_json": plan_from(page), "changed_by": "hl"})
+
+    first = construct("PET-0001").publications
+    check("the DOI is untouched and the citation rewritten",
+          len(first) == 1
+          and first[0]["doi"] == "10.1038/s41586-025-01234-5"
+          and first[0]["citation"] == "Corrected citation", str(first))
+    second = construct("PET-0002").publications
+    check("a DOI the construct did not have is added",
+          len(second) == 1
+          and second[0]["doi"] == "10.1126/science.abc1234", str(second))
+    with SessionLocal() as session:
+        row = session.scalar(select(Construct).where(
+            Construct.identifier == "PET-0002"))
+        summaries = " ".join(r["summary"] for r in rev_history(session, row))
+        check("adding a paper is a version, so it can be put back",
+              "publication" in summaries.lower()
+              or "paper" in summaries.lower(), summaries[:70])
+
+    print()
+    print("a row taken out of the file is not a deletion:")
+    book = download()
+    book["Expression"].delete_rows(2)
+    book["Publications"].delete_rows(2)
+    page = upload(book).text
+    client.post("/export/update/apply",
+                data={"plan_json": plan_from(page), "changed_by": "hl"})
+    with SessionLocal() as session:
+        check("the expression run is still there",
+              len(session.scalars(select(ExpressionRecord)).all()) == 2)
+    check("and so is the paper",
+          len(construct("PET-0001").publications) == 1,
+          "a missing row means nothing; a deletion must be deliberate")
 
     print()
     print("a viewer cannot reach it:")

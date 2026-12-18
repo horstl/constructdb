@@ -16,7 +16,22 @@
 sequences, reads, structures, expression records, publications, history,
 vectors, projects, people, boxes and the trash, one sheet each.</p>
 
-<p><a class="btn" href="{{ base }}/export.xlsx">Download constructdb_export.xlsx</a></p>
+<form method="get" action="{{ base }}/export.xlsx" class="export-pick">
+  <label for="project">Download</label>
+  <select name="project" id="project">
+    <option value="">the whole database</option>
+    {% for p in projects %}
+    <option value="{{ p.id }}">{{ p.code|upper }} — {{ p.name }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit" class="btn">Download .xlsx</button>
+</form>
+
+<p class="hint">A project's workbook has the same sheets and the same
+columns as the whole one, so it can be edited and uploaded back here
+exactly like the full export. The vector, project, people and box sheets
+are not cut down: whoever reads it still needs to know what the vectors
+and boxes are.</p>
 
 {% if editable() %}
 <details class="seqfold" {% if plan %}open{% endif %}>
@@ -24,16 +39,28 @@ vectors, projects, people, boxes and the trash, one sheet each.</p>
 
   {% if not plan %}
   <p>Fill a column in for several constructs at once: download the export,
-  type into the <strong>Constructs</strong> sheet, and upload it here.
-  Twenty constructs that were all made the same way need the sentence
-  typed once, not twenty times.</p>
+  type into it, and upload it here. Twenty constructs that were all made
+  the same way need the sentence typed once, not twenty times.</p>
 
-  <p>Only these columns are read, and only on the Constructs sheet:</p>
-  <ul class="small">
-    {% for column, pair in fields.items() %}<li><code>{{ column }}</code></li>{% endfor %}
-    <li><code>{{ person_column }}</code> — must be somebody already in the
-      database; a name that is not is reported, not created.</li>
-  </ul>
+  <p>Three sheets are read.</p>
+
+  <p class="small"><strong>Constructs</strong> — matched on
+  <code>ID</code>. These columns:
+  {% for column in fields %}<code>{{ column }}</code>{% if not loop.last %}, {% endif %}{% endfor %},
+  and <code>{{ person_column }}</code>, which must be somebody already in
+  the database; a name that is not is reported, not created.</p>
+
+  <p class="small"><strong>Expression</strong> — matched on
+  <code>Record</code>. Every column but that one can be edited. A row
+  with <code>Record</code> left empty is a new run, added to the
+  construct named beside it, so a plate's worth of results can be typed
+  in one go. <code>Soluble (0-1)</code> takes 0, 0.5 or 1.</p>
+
+  <p class="small"><strong>Publications</strong> — matched on the
+  construct and the <code>DOI</code>. A DOI the construct does not have
+  yet is added; the <code>Citation</code> of one it already has can be
+  rewritten. A DOI itself is never changed in place — that would turn
+  one paper into another without saying so.</p>
 
   <p class="hint">Everything else is ignored. The protein mass, the
   coverage, the warnings and the rest are worked out from the sequence,
@@ -41,10 +68,17 @@ vectors, projects, people, boxes and the trash, one sheet each.</p>
   would only disagree with the sequence until the next recompute. Those
   columns are not looked at.</p>
 
-  <p class="hint">Rows are matched on <code>ID</code>. An identifier that
-  is not in the database is reported and skipped — nothing is created. A
-  construct missing from the file is left alone — nothing is deleted.
-  Sequences, vectors and verification cannot be changed this way at all.</p>
+  <p class="hint">A key that is not in the database is reported and
+  skipped. No construct is ever created from a spreadsheet — a construct
+  needs a sequence — and nothing at all is ever deleted: a row taken out
+  of the file is left alone, because a row deleted in Excel and a row
+  that was never exported look the same by the time the file comes back.
+  Sequences, vectors and verification cannot be changed this way.</p>
+
+  <p class="hint">Changes to a construct or its papers are recorded under
+  <strong>Versions</strong> on that construct and can be put back from
+  there. Expression runs are rows of their own and are not versioned, so
+  an edit to one is not revertable — check those rows in the preview.</p>
 
   <form method="post" action="{{ base }}/export/update"
         enctype="multipart/form-data">
@@ -95,14 +129,16 @@ vectors, projects, people, boxes and the trash, one sheet each.</p>
   {% endif %}
 
   <p><strong>{{ plan.changes | length }} change(s)</strong> to
-    {{ plan.constructs | length }} construct(s):</p>
+    {{ plan.constructs | length }} construct(s){% if plan.additions %},
+    including {{ plan.additions }} new record(s){% endif %}:</p>
 
   <table class="small">
-    <thead><tr><th>Construct</th><th>Field</th><th>From</th><th>To</th></tr></thead>
+    <thead><tr><th>Record</th><th>Field</th><th>From</th><th>To</th></tr></thead>
     <tbody>
       {% for change in plan.changes %}
-      <tr>
-        <td><a href="{{ base }}/constructs/{{ change.identifier }}">{{ change.identifier }}</a></td>
+      <tr{% if change.adding %} class="adding"{% endif %}>
+        <td><a href="{{ base }}/constructs/{{ change.identifier }}">{{ change.identifier }}</a>{% if change.kind != 'construct' %}
+          <span class="muted">{{ '— new ' if change.adding else '— ' }}{{ 'expression run' if change.kind == 'expression' else 'publication' }}</span>{% endif %}</td>
         <td>{{ change.label }}</td>
         <td class="muted">{{ change.old or '—' }}</td>
         <td>{{ change.new or '—' }}</td>
@@ -118,8 +154,11 @@ vectors, projects, people, boxes and the trash, one sheet each.</p>
     <label for="why">Why</label>
     <input type="text" id="why" name="why"
            placeholder="e.g. filled in the expression notes for the whole project">
-    <div class="hint">Each change is recorded in the construct's own
-      history and can be put back one at a time.</div>
+    <div class="hint">Changes to a construct and to its papers are
+      recorded under <strong>Versions</strong> on that construct and can
+      be put back one at a time.{% if plan.changes | selectattr('kind', 'equalto', 'expression') | first %}
+      The expression runs above are rows of their own and are not
+      versioned: those are not revertable.{% endif %}</div>
     <button class="btn danger" type="submit">Apply these
       {{ plan.changes | length }} change(s)</button>
     <a class="btn ghost" href="{{ base }}/export">Cancel</a>

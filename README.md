@@ -49,8 +49,15 @@ below, and most of them are small to change.
 - **Links constructs that encode the same protein automatically**, across
   vectors and across cloning methods, plus a manual link for variants
 - Exports annotated GenBank with the vector's own features carried over,
-  FASTA, and an Excel sheet of everything
-- Records expression results in a structured table, not free text
+  FASTA, and an Excel workbook of everything — or of one project, for
+  handing a collaborator exactly their part of it
+- **Takes an edited export back**: fill a column in for twenty
+  constructs, or type a plate's worth of expression runs, and upload the
+  workbook again; every change is shown and confirmed before anything is
+  written, and nothing is ever created or deleted that shouldn't be
+- Records expression results in a structured table, not free text,
+  with solubility as 0, 0.5 or 1 so the column can be sorted and
+  averaged across a project
 - **Takes structure models**, checks that the modelled sequence really is
   this construct's protein, and shows it in the page: cartoon for the
   chain, small spheres and thin sticks for ligands and ions, thin sticks

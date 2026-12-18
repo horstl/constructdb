@@ -83,26 +83,47 @@ def _props(holder, which: str = "mature") -> dict:
     return (holder.properties or {}).get(which, {}) or {}
 
 
-def build(session: Session, workbook) -> None:
-    """Fill a workbook with everything in the database."""
-    constructs = list(session.scalars(
-        select(Construct).order_by(Construct.identifier)))
+def build(session: Session, workbook, project_id: int | None = None) -> None:
+    """Fill a workbook with the database, or with one project of it.
+
+    With a `project_id` every sheet that hangs off a construct is cut
+    down to that project: constructs, cassettes, sequences, structures,
+    reads, expression, publications, history, versions and the trash.
+
+    The reference sheets are not cut down. Vectors, projects, people and
+    boxes stay whole, because a project's export is read by someone who
+    then has to know what pDEM-T7 is and where Box 7 stands, and a list
+    of twelve vectors costs nothing. A filtered export is a smaller view
+    of the same workbook, not a different one: every sheet keeps its
+    name, its columns and their order, so anything built on the full
+    export keeps working on a filtered one.
+    """
+    query = select(Construct).order_by(Construct.identifier)
+    if project_id is not None:
+        query = query.where(Construct.project_id == project_id)
+    constructs = list(session.scalars(query))
     live = [c for c in constructs if c.deleted_at is None]
+    keep = {c.id for c in constructs} if project_id is not None else None
 
     _constructs(workbook, live)
     _cassettes(workbook, live)
     _sequences(workbook, live)
-    _structures(workbook, session)
-    _reads(workbook, session)
-    _expression(workbook, session)
+    _structures(workbook, session, keep)
+    _reads(workbook, session, keep)
+    _expression(workbook, session, keep)
     _publications(workbook, live)
     _history(workbook, live)
-    _versions(workbook, session)
+    _versions(workbook, session, keep)
     _vectors(workbook, session)
     _projects(workbook, session)
     _people(workbook, session)
     _boxes(workbook, session)
     _trash(workbook, [c for c in constructs if c.deleted_at is not None])
+
+
+def _only(query, column, keep: set[int] | None):
+    """Narrow a query to the constructs an export is limited to."""
+    return query if keep is None else query.where(column.in_(keep))
 
 
 def _constructs(wb, constructs: Iterable[Construct]) -> None:
@@ -197,7 +218,8 @@ def _sequences(wb, constructs: Iterable[Construct]) -> None:
     sheet.fit()
 
 
-def _structures(wb, session: Session) -> None:
+def _structures(wb, session: Session,
+                keep: set[int] | None = None) -> None:
     sheet = Sheet(wb, "Structures", [
         "Construct", "Label", "File", "Path on disk", "Format",
         "Size (bytes)", "Uploaded", "By", "Status", "Chains",
@@ -205,9 +227,10 @@ def _structures(wb, session: Session) -> None:
         "Mismatches", "pI folded (PROPKA)", "Titratable groups",
         "Shifted pKa", "SAP max", "SAP residues above threshold",
     ])
-    for s in session.scalars(select(StructureFile)
-                             .join(Construct)
-                             .order_by(Construct.identifier, StructureFile.id)):
+    for s in session.scalars(_only(
+            select(StructureFile).join(Construct)
+            .order_by(Construct.identifier, StructureFile.id),
+            StructureFile.construct_id, keep)):
         report = s.report or {}
         comparison = report.get("comparison") or {}
         propka = s.propka_json or {}
@@ -228,17 +251,18 @@ def _structures(wb, session: Session) -> None:
     sheet.fit()
 
 
-def _reads(wb, session: Session) -> None:
+def _reads(wb, session: Session,
+           keep: set[int] | None = None) -> None:
     sheet = Sheet(wb, "Sequencing", [
         "Construct", "File", "Path on disk", "Primer", "Uploaded", "By",
         "Status", "Aligned", "Strand", "Bases read", "Trimmed from",
         "Trimmed to", "Covers plasmid from", "to", "Identity (%)",
         "Mean quality", "Differences", "Where they are", "Message",
     ])
-    for r in session.scalars(select(SequencingRead)
-                             .join(Construct)
-                             .order_by(Construct.identifier,
-                                       SequencingRead.id)):
+    for r in session.scalars(_only(
+            select(SequencingRead).join(Construct)
+            .order_by(Construct.identifier, SequencingRead.id),
+            SequencingRead.construct_id, keep)):
         report = r.report or {}
         differences = r.differences or []
         sheet.add([
@@ -258,17 +282,23 @@ def _reads(wb, session: Session) -> None:
     sheet.fit()
 
 
-def _expression(wb, session: Session) -> None:
+def _expression(wb, session: Session,
+                keep: set[int] | None = None) -> None:
+    # "Record" is the row's own number. It is here so an edited copy of
+    # this sheet can be uploaded back: without it a reordered sheet has
+    # no way to say which run a row is about.
     sheet = Sheet(wb, "Expression", [
-        "Construct", "Host", "Strain", "Medium", "Induction", "T (C)",
+        "Record", "Construct", "Host", "Strain", "Medium", "Induction",
+        "T (C)",
         "Duration (h)", "Scale (mL)", "Outcome", "Yield (mg/L)",
-        "Soluble", "Purity (%)", "By", "Date", "eLabFTW", "Notes",
+        "Soluble (0-1)", "Purity (%)", "By", "Date", "eLabFTW", "Notes",
     ])
-    for r in session.scalars(select(ExpressionRecord)
-                             .join(Construct)
-                             .order_by(Construct.identifier,
-                                       ExpressionRecord.id)):
+    for r in session.scalars(_only(
+            select(ExpressionRecord).join(Construct)
+            .order_by(Construct.identifier, ExpressionRecord.id),
+            ExpressionRecord.construct_id, keep)):
         sheet.add([
+            r.id,
             r.construct.identifier, r.host, r.strain, r.medium, r.induction,
             r.temperature_c, r.duration_h, r.scale_ml, r.outcome,
             r.yield_mg_per_l, r.soluble_fraction, r.purity_pct,
@@ -310,7 +340,8 @@ def _history(wb, constructs: Iterable[Construct]) -> None:
     sheet.fit()
 
 
-def _versions(wb, session: Session) -> None:
+def _versions(wb, session: Session,
+              keep: set[int] | None = None) -> None:
     """The saved versions, as a list of what each one changed.
 
     Not the snapshots themselves — a spreadsheet cell holding a whole
@@ -323,9 +354,10 @@ def _versions(wb, session: Session) -> None:
     sheet = Sheet(wb, "Versions", [
         "Construct", "When", "By", "Reason", "Changed fields", "What changed",
     ])
-    rows = list(session.scalars(
+    rows = list(session.scalars(_only(
         select(Revision).order_by(Revision.construct_id, Revision.at,
-                                  Revision.id)))
+                                  Revision.id),
+        Revision.construct_id, keep)))
     previous: dict[int, dict] = {}
     for row in rows:
         before = previous.get(row.construct_id)

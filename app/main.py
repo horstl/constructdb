@@ -35,8 +35,8 @@ from .db import get_session, init_db
 from .enzymes import ENZYMES, site_census
 from .models import (
     Cassette,
-    HOSTS, OUTCOMES, Box, Construct, Design, ExpressionRecord, Person,
-    Project, Revision,
+    HOSTS, OUTCOMES, SOLUBILITY, Box, Construct, Design, ExpressionRecord,
+    Person, Project, Revision, normalise_solubility,
     SequencingRead, StructureFile, Vector, utcnow,
 )
 from .processing import (
@@ -1513,7 +1513,7 @@ def trash_detail(request: Request, identifier: str,
     return templates.TemplateResponse(request, "construct_detail.html", {
         "request": request, "c": construct, "people": _people(session),
         "boxes": _boxes(session),
-        "outcomes": OUTCOMES, "hosts": HOSTS,
+        "outcomes": OUTCOMES, "hosts": HOSTS, "solubility": SOLUBILITY,
         "propka_note": propka_note,
         "propka_ready": propka_ok,
         "all_constructs": [],
@@ -1566,7 +1566,7 @@ def construct_detail(request: Request, identifier: str,
     return templates.TemplateResponse(request, "construct_detail.html", {
         "request": request, "c": construct, "people": _people(session),
         "boxes": _boxes(session),
-        "outcomes": OUTCOMES, "hosts": HOSTS,
+        "outcomes": OUTCOMES, "hosts": HOSTS, "solubility": SOLUBILITY,
         "propka_note": propka_note,
         "propka_ready": propka_ok,
         # the current vector is offered even if retired, so that correcting
@@ -2614,7 +2614,8 @@ def add_expression(request: Request, identifier: str,
         construct=construct, host=host, strain=strain, medium=medium,
         induction=induction, temperature_c=num(temperature_c),
         duration_h=num(duration_h), scale_ml=num(scale_ml), outcome=outcome,
-        yield_mg_per_l=num(yield_mg_per_l), soluble_fraction=soluble_fraction,
+        yield_mg_per_l=num(yield_mg_per_l),
+        soluble_fraction=normalise_solubility(soluble_fraction),
         purity_pct=num(purity_pct), performed_by=performed_by,
         performed_on=performed_on, elabftw_url=elabftw_url, notes=notes,
     ))
@@ -2746,6 +2747,8 @@ def export_page(request: Request, session: Session = Depends(get_session)):
     return templates.TemplateResponse(request, "export.html", {
         "request": request, "plan": None, "fields": bulk.FIELDS,
         "person_column": bulk.PERSON_COLUMN,
+        "projects": session.scalars(
+            select(Project).order_by(Project.code)).all(),
     })
 
 
@@ -2798,19 +2801,29 @@ def export_update_apply(request: Request, plan_json: str = Form(...),
 
 
 @app.get("/export.xlsx")
-def export_xlsx(session: Session = Depends(get_session)):
-    """Everything, as one workbook. app/export.py builds the sheets."""
+def export_xlsx(project: str = "", session: Session = Depends(get_session)):
+    """Everything, as one workbook, or one project of it.
+
+    `project` is a project id; anything else, including a project that
+    has since been deleted, exports the whole database rather than an
+    empty workbook -- a silently empty export is the worse failure.
+    """
     from openpyxl import Workbook
 
+    chosen = None
+    if project.strip().isdigit():
+        chosen = session.get(Project, int(project))
+
     wb = Workbook()
-    export.build(session, wb)
+    export.build(session, wb, chosen.id if chosen else None)
     buf = io.BytesIO()
     wb.save(buf)
+    name = (f"constructdb_{chosen.code}_export.xlsx" if chosen
+            else "constructdb_export.xlsx")
     return Response(
         buf.getvalue(),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition":
-                 'attachment; filename="constructdb_export.xlsx"'},
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
     )
 
 

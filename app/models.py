@@ -1217,8 +1217,56 @@ class ExpressionRecord(Base):
 
     construct: Mapped[Construct] = relationship(back_populates="expressions")
 
+    @property
+    def soluble_label(self) -> str:
+        """What to show on the page: the words, not the bare number."""
+        value = (self.soluble_fraction or "").strip()
+        return {"0": "not soluble", "0.5": "partly soluble",
+                "1": "fully soluble"}.get(value, value)
+
 
 OUTCOMES = ["not attempted", "no expression", "insoluble", "soluble low",
             "soluble good", "toxic", "failed"]
+
+#: How soluble the protein was, as a number rather than a sentence.
+#:
+#: A gel of a lysate answers one question -- did it stay in the
+#: supernatant -- and the answer has three useful states. Writing it as
+#: 0, 0.5 and 1 means the column can be sorted, averaged across a
+#: project, and plotted against temperature or medium, which "mostly in
+#: the pellet, some soluble" cannot. The words stay in the notes.
+SOLUBILITY = [
+    ("0", "0 — not soluble, all in the pellet"),
+    ("0.5", "0.5 — both: pellet and supernatant"),
+    ("1", "1 — fully soluble"),
+]
+SOLUBILITY_LABELS = dict(SOLUBILITY)
+
+
+def normalise_solubility(value) -> str:
+    """Accept 0, 0.5 and 1 however they are written; keep anything else.
+
+    A spreadsheet hands back 1.0 where a form sent 1, and a person
+    typing in a hurry writes .5 or 50%. All of those mean one of the
+    three states, so they are accepted. Text that is not one of them is
+    returned unchanged rather than thrown away: it is either an older
+    record's own words or somebody's note, and losing it would be worse
+    than storing something the dropdown cannot show.
+    """
+    if value is None:
+        return ""
+    text = str(value).strip().rstrip("%").strip()
+    if not text:
+        return ""
+    try:
+        number = float(text.replace(",", "."))
+    except ValueError:
+        return str(value).strip()
+    if str(value).strip().endswith("%"):
+        number = number / 100
+    for known in (0.0, 0.5, 1.0):
+        if abs(number - known) < 1e-9:
+            return {0.0: "0", 0.5: "0.5", 1.0: "1"}[known]
+    return str(value).strip()
 HOSTS = ["E. coli", "P. pastoris", "S. cerevisiae", "Insect cells",
          "Mammalian", "Cell-free", "Other"]

@@ -322,6 +322,41 @@ it drops out of the dropdown for new constructs but stays selected on
 the ones already in it, because the tubes have not moved. Deleting is
 only possible while a box holds nothing.
 
+## Expression runs
+
+Each attempt at expressing a construct is its own row under **Expression**
+on the construct's page: host, strain, medium, induction, temperature,
+duration, scale, outcome, yield, purity, who did it and when. A failed
+run is worth recording — the second person to try the same construct
+should find out that 37 °C puts it in the pellet before repeating it,
+not after.
+
+**Soluble** is a number, not a sentence: `0`, `0.5` or `1`.
+
+| | |
+| --- | --- |
+| `0` | not soluble — all in the pellet |
+| `0.5` | both: pellet and supernatant |
+| `1` | fully soluble |
+
+A gel of a lysate answers one question, and the answer has three useful
+states. Writing it as a number means the column sorts, averages across a
+project and plots against temperature or medium, which "mostly inclusion
+bodies, a bit soluble" does not. The sentence still belongs in the
+notes, where it can say what it likes.
+
+The page shows the words rather than the bare number — *not soluble*,
+*partly soluble*, *fully soluble* — because a 0 in a table column tells
+a reader nothing on its own. The export writes the number, because that
+is the form a spreadsheet can work with.
+
+Anything that means one of the three is accepted however it is written,
+which matters for the round-trip update below: a spreadsheet hands back
+`1.0` where the form sent `1`, and somebody in a hurry types `.5` or
+`50%`. A value that is not one of the three — `0.7` from an actual
+densitometry measurement, or free text from a record written before the
+scale existed — is kept as typed rather than discarded.
+
 ## Publications
 
 A construct can carry any number of papers, each a DOI, a free-text
@@ -444,49 +479,98 @@ with a structure, a read, an expression record, a publication, a
 correction, a box and a person hanging off it, and checks each one
 arrives in the workbook with its file actually present at the path given.
 
+### One project at a time
+
+The dropdown beside the download button limits the workbook to a single
+project. Every sheet that hangs off a construct is cut down with it —
+constructs, cassettes, sequences, structures, reads, expression,
+publications, history, versions, the trash — and the file is named after
+the project, `constructdb_PET_export.xlsx`.
+
+The reference sheets are not cut down. Vectors, projects, people and
+boxes stay whole, because whoever is handed a project's workbook still
+has to know what pDEM-T7 is and where Box 7 stands, and a list of twelve
+vectors costs nothing.
+
+The sheets, their names and their columns are identical to the full
+export's, which is what makes a project's workbook editable and
+uploadable in exactly the same way. A project id that matches nothing —
+a project deleted since the page was loaded — exports the whole database
+rather than an empty workbook: a download that silently contains nothing
+is the worse failure of the two, because it looks like an answer.
+
 ## Updating many records from an edited export
 
 Twenty constructs made the same way need the same sentence in each
 expression note. Typing it twenty times is how notes end up in nineteen
 records. So the export goes the other way too: download the workbook,
-fill a column in a spreadsheet, upload it again.
+type into it, upload it again.
 
 It is on the Export page, behind a fold called *Update records from an
 edited export*, because it is the one place where a single click changes
 many records at once. Uploading does not apply anything. The page first
-shows every change it proposes, construct by construct, old value beside
-new, and only then offers a button. Nothing is written until that button
-is pressed.
+shows every change it proposes, row by row, old value beside new, and
+only then offers a button. Nothing is written until that button is
+pressed.
 
-Eight columns are read back: Name, Comment, Expression notes, Ordered
-from, Order date, Ordered as, eLabFTW and Benchling. Everything else in
-the sheet is ignored — the molecular weight, the length, the status, the
-plasmid size are worked out from the sequence, and a number typed over
-one of them in a spreadsheet would be a lie the database then repeated.
-The sheet still carries them because an export is for reading.
+Three sheets are read, and they are not treated alike.
 
-What it will not do, by construction:
+**Constructs**, matched on `ID`. Eight columns are read back: Name,
+Comment, Expression notes, Ordered from, Order date, Ordered as, eLabFTW
+and Benchling, plus Person. Everything else is ignored — the molecular
+weight, the length, the status, the plasmid size are worked out from the
+sequence, and a number typed over one of them in a spreadsheet would be
+a lie the database then repeated. The sheet still carries them because
+an export is for reading.
 
-- **Create.** A row whose `ID` is not already in the database is listed
-  as unknown and skipped. There is no way to add constructs this way;
-  they are added one at a time, with their sequence.
-- **Delete.** A construct missing from the file is left alone. The file
-  is read as a set of changes, not as the new state of the world.
+**Expression**, matched on `Record`, the run's own number, which is why
+that column is in the export at all: without it a sheet somebody sorted
+by yield has no way of saying which run a row is about. Every other
+column can be edited. A row with `Record` left empty is a new run, added
+to the construct named beside it — which is the point: a plate of twenty
+expressions is twenty rows to type, and typing them into a spreadsheet
+beats opening twenty pages.
+
+**Publications**, matched on the construct and the `DOI`. A DOI the
+construct does not have yet is added; the Citation of one it already has
+can be rewritten. The DOI itself is never changed in place, because
+editing a DOI in a cell would turn one paper into another with nothing
+on the page to say so. To replace a paper, add the right one and remove
+the wrong one from the construct.
+
+What it will not do, on any sheet:
+
+- **Create a construct.** A row whose `ID` is not already in the
+  database is listed as unknown and skipped. Constructs are added one at
+  a time, with their sequence. Expression runs and publications are a
+  different matter — they are records *about* a construct, and adding
+  them in bulk is the job.
+- **Delete anything.** A row taken out of the file is left alone. A row
+  deleted in Excel and a row that was never exported look identical by
+  the time the file comes back, so the file is read as a set of changes,
+  never as the new state of the world.
 - **Invent a person.** A name in the Person column must match somebody
   already on the People page. An unmatched name is reported and skipped,
   so a typo makes no second Horst.
+- **Trust a key it cannot match.** A `Record` number that names no run
+  of that construct is reported, not turned into a new run: a mangled
+  key is a mistake, not an instruction.
 
-Every change is a revision like any other, with the name and reason
-given on the confirmation form, and each construct's Versions page shows
-it and can put it back. A revert is per construct — there is no single
-undo for a whole upload, which is the other reason for the preview.
+Changes to a construct, and to its publications, are revisions like any
+other — `publications_json` is part of the snapshot — so each construct's
+Versions page shows them and can put them back. Expression runs are rows
+of their own and are not versioned, so an edit to one is not revertable;
+the preview labels those rows, and that is the reason to read it. A
+revert is per construct in any case: there is no single undo for a whole
+upload, which is the other reason for the preview.
 
 `app/bulk.py` reads the plan and applies it; the plan is carried through
 the confirmation step as JSON rather than by re-reading the file, so what
-is applied is exactly what was shown. `tests/test_bulk.py` drives the
-whole round trip through the web interface and checks each of the
-refusals above, that the preview writes nothing, and that a viewer-mode
-session cannot reach the route at all.
+is applied is exactly what was shown, even if the file has changed on
+disk since. `tests/test_bulk.py` drives the whole round trip through the
+web interface for all three sheets and checks each of the refusals above,
+that the preview writes nothing, that a removed row deletes nothing, and
+that a viewer-mode session cannot reach the route at all.
 
 ## Where things are in the top bar
 

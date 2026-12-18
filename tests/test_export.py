@@ -241,6 +241,45 @@ def main() -> int:
           and trash["Reason"] == "entered twice")
 
     print()
+    print("one project at a time:")
+    client.post("/projects", data={"code": "gfp", "name": "Reporters"})
+    client.post("/constructs/new", data={
+        "project_id": "2", "name": "a reporter", "vector_ids": ["1"],
+        "insert_sequence": INSERT})
+
+    whole = load_workbook(io.BytesIO(client.get("/export.xlsx").content))
+    reply = client.get("/export.xlsx?project=1")
+    one = load_workbook(io.BytesIO(reply.content))
+
+    check("the whole workbook has both projects' constructs",
+          len(rows(whole["Constructs"])) == 2,
+          str(len(rows(whole["Constructs"]))))
+    check("a project's workbook has only its own",
+          [r["ID"] for r in rows(one["Constructs"])] == ["PET-0001"],
+          str([r["ID"] for r in rows(one["Constructs"])]))
+    check("its sheets are the same sheets",
+          one.sheetnames == whole.sheetnames,
+          "a filtered export must still upload back")
+    check("and the same columns",
+          [c.value for c in one["Constructs"][1]]
+          == [c.value for c in whole["Constructs"][1]])
+    check("what hangs off a construct is cut down with it",
+          len(rows(one["Sequencing"])) == len(rows(whole["Sequencing"])),
+          "the reads all belong to PET-0001 here")
+    check("the reference sheets are not cut down",
+          len(rows(one["Vectors"])) == len(rows(whole["Vectors"]))
+          and len(rows(one["Projects"])) == len(rows(whole["Projects"])),
+          "whoever reads it still needs to know what the vectors are")
+    check("the file is named after the project",
+          "PET" in reply.headers["content-disposition"],
+          reply.headers["content-disposition"])
+
+    gone = client.get("/export.xlsx?project=9999")
+    check("a project that is not there exports everything, not nothing",
+          len(rows(load_workbook(io.BytesIO(gone.content))["Constructs"]))
+          == 2, "a silently empty export is the worse failure")
+
+    print()
     if failures:
         print(f"{len(failures)} failed: " + "; ".join(failures))
         return 1

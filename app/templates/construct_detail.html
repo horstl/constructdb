@@ -152,7 +152,7 @@
         <td class="small">{{ r.performed_on }}</td>
         <td class="small">{{ r.host }}{% if r.strain %} / {{ r.strain }}{% endif %}</td>
         <td class="small">{{ r.medium }}{% if r.induction %}, {{ r.induction }}{% endif %}{% if r.temperature_c %}, {{ r.temperature_c }} °C{% endif %}{% if r.duration_h %}, {{ r.duration_h }} h{% endif %}</td>
-        <td class="small">{{ r.outcome }}{% if r.soluble_fraction %} ({{ r.soluble_fraction }}){% endif %}</td>
+        <td class="small">{{ r.outcome }}{% if r.soluble_label %} ({{ r.soluble_label }}){% endif %}</td>
         <td class="num">{{ r.yield_mg_per_l if r.yield_mg_per_l is not none else '—' }}</td>
         <td class="small">{{ r.performed_by }}</td>
         <td class="small">{{ r.notes }}{% if r.elabftw_url %} <a href="{{ r.elabftw_url }}">eLabFTW</a>{% endif %}</td>
@@ -178,7 +178,11 @@
         <div><label>Scale (mL)</label><input type="text" name="scale_ml"></div>
         <div><label>Outcome</label><select name="outcome">{% for o in outcomes %}<option>{{ o }}</option>{% endfor %}</select></div>
         <div><label>Yield (mg/L)</label><input type="text" name="yield_mg_per_l"></div>
-        <div><label>Soluble fraction</label><input type="text" name="soluble_fraction" placeholder="soluble / inclusion bodies"></div>
+        <div><label>Soluble</label>
+          <select name="soluble_fraction">
+            <option value="">not recorded</option>
+            {% for value, label in solubility %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+          </select></div>
         <div><label>Purity (%)</label><input type="text" name="purity_pct"></div>
         <div><label>Performed by</label><input type="text" name="performed_by"></div>
         <div><label>Date</label><input type="date" name="performed_on"></div>
