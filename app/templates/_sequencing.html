@@ -71,30 +71,58 @@
         {# A read whose every difference is synonymous is shown in the
            same orange as the verdict, so the table and the badge above
            it never disagree about whether anything is wrong. #}
-        {% set n_silent = r.differences | selectattr('silent') | list | length %}
-        {% set n_unsure = r.differences | selectattr('uncertain') | list | length %}
-        {% set harmless = r.differences
-                          and n_silent + n_unsure == r.differences | length
+        {# Split by whether a difference can change the protein. One
+           outside the reading frame cannot, so it is counted apart and
+           kept behind a fold: in the headline it reads as a fault, and
+           on a plasmid with a long backbone there can be a handful of
+           them on a construct that is perfectly good. #}
+        {% set inside = r.differences | selectattr('in_cds') | list %}
+        {% set outside = r.differences | rejectattr('in_cds') | list %}
+        {% set n_silent = inside | selectattr('silent') | list | length %}
+        {% set n_unsure = inside | selectattr('uncertain') | list | length %}
+        {% set harmless = inside
+                          and n_silent + n_unsure == inside | length
                           and r.status != 'error' %}
         <td><span class="pill {{ 'verify-silent' if harmless else r.status }}">
-          {{- r.differences | length }} diff
+          {{- inside | length }} diff
           {%- if n_silent %}, {{ n_silent }} silent{% endif %}
-          {%- if n_unsure %}, {{ n_unsure }} unsure{% endif %}</span></td>
+          {%- if n_unsure %}, {{ n_unsure }} unsure{% endif %}</span>
+          {%- if outside %}<div class="hint">{{ outside | length }} outside
+          the ORF</div>{% endif %}</td>
       </tr>
       <tr>
         <td colspan="8">
           <div class="small">{{ rep.get('message', '') }}</div>
-          {% if r.differences %}
+          {# data-show-diff is the index of this difference among the ones
+             reported for this read, so it must count over r.differences
+             rather than over either half: the viewer filters the
+             alignment by that same index. loop.index0 would restart at
+             zero in the second list and point at the wrong base. #}
+          {% if inside %}
           <ul class="small diffs">
-            {% for d in r.differences %}
-            {# data-show-diff is the index of this difference among the ones
-               reported for this read. The viewer filters the alignment the
-               same way and in the same order, so the two agree. #}
+            {% for d in r.differences if d.in_cds %}
             <li{% if d.uncertain %} class="unsure"{% elif d.silent %} class="silent"{% endif %}>{{ d.text }}
               <button type="button" class="btn ghost small"
-                      data-show-diff="{{ loop.index0 }}" data-read="{{ r.id }}">show</button></li>
+                      data-show-diff="{{ r.differences.index(d) }}" data-read="{{ r.id }}">show</button></li>
             {% endfor %}
           </ul>
+          {% endif %}
+          {% if outside %}
+          <details class="seqfold">
+            <summary>{{ outside | length }} difference(s) outside the
+              reading frame</summary>
+            <p class="hint">Backbone, untranslated flanks, or the overhang
+              past the stop codon. None of these changes the protein; they
+              are listed because a difference is worth seeing even when it
+              is harmless, not because anything is wrong.</p>
+            <ul class="small diffs">
+              {% for d in r.differences if not d.in_cds %}
+              <li{% if d.uncertain %} class="unsure"{% endif %}>{{ d.text }}
+                <button type="button" class="btn ghost small"
+                        data-show-diff="{{ r.differences.index(d) }}" data-read="{{ r.id }}">show</button></li>
+              {% endfor %}
+            </ul>
+          </details>
           {% endif %}
           <details class="seqfold">
             <summary>Trace, quality and alignment</summary>

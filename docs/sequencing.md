@@ -171,9 +171,10 @@ mismatch, and the explanation names the read that contradicts it:
     T7_fwd.ab1). One of the two traces is wrong; look at both.
 
 Nothing is hidden — the difference stays on the record and in the read's
-own row. What changes is that one poor trace no longer condemns a clone
-that a good read agrees with. A real mutation is in the plasmid, so
-every read covering it reports it, and nothing contradicts it.
+own row. It is not counted against the clone, because a real mutation is
+in the plasmid: every read covering it reports it, and nothing
+contradicts it. One poor trace disagreeing with a good one is a property
+of the trace.
 
 ### Looking at a read
 

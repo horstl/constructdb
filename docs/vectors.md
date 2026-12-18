@@ -84,7 +84,7 @@ the cassette anchors, and saying so in its COMMENT — the anchors being
 the part of an empty vector worth having on a map, since they are what
 decides the reading frame of everything built in it.
 
-## Migrating your existing data
+## Importing existing data
 
 ```bash
 # all the Benchling GenBank exports in a folder become vectors
@@ -96,5 +96,5 @@ decides the reading frame of everything built in it.
 ```
 
 Rows that will not assemble are imported anyway and flagged as errors, so
-nothing disappears quietly during the migration. Filter the construct list
+nothing disappears quietly during the import. Filter the construct list
 by status to work through them.

@@ -533,17 +533,31 @@ def check_read(data: bytes, filename: str, reference: str,
             break
         result.differences.append(difference)
 
-    if result.differences:
-        unsure = sum(1 for d in result.differences if d.uncertain)
+    # The headline counts what can change the protein. Differences
+    # outside the reading frame are mentioned at the end and listed
+    # behind a fold on the page: counting them here makes a clean
+    # construct read as a faulty one, which on a plasmid with four
+    # kilobases of backbone is the common case.
+    inside = [d for d in result.differences if d.in_cds]
+    outside = len(result.differences) - len(inside)
+    if inside:
+        unsure = sum(1 for d in inside if d.uncertain)
         result.message = (
-            f"{len(result.differences)} difference(s) from the expected "
-            f"sequence at Q{COVERAGE_QUALITY} or better"
+            f"{len(inside)} difference(s) in the reading frame at "
+            f"Q{COVERAGE_QUALITY} or better"
             + (f", {unsure} of them gap(s) called next to poor base calls "
-               "and shown for inspection rather than counted." if unsure
-               else ".")
+               "and shown for inspection rather than counted" if unsure
+               else "")
         )
+    elif outside:
+        result.message = "No difference in the reading frame"
     else:
         result.message = "Agrees with the expected sequence over its length."
+    if outside:
+        result.message += (f"; {outside} further outside it, which cannot "
+                           "change the protein")
+    if not result.message.endswith("."):
+        result.message += "."
     return result
 
 
@@ -824,9 +838,12 @@ def verdict(reads: list[dict], plasmid_length: int,
     changing = [d for d in solid if not d.get("silent")]
 
     def _outside() -> str:
-        n = len(differences) - len(in_cds)
-        return (f" {n} further difference(s) lie outside the coding "
-                "sequence." if n else "")
+        # Nothing. A difference outside the reading frame cannot change
+        # the protein, so it does not belong in the sentence that says
+        # whether the clone is good: it only makes a clean verdict read
+        # as though something were wrong. The count goes out in
+        # n_outside, and the page keeps the detail behind a fold.
+        return ""
 
     def _silent_note() -> str:
         if not silent:
@@ -887,10 +904,6 @@ def verdict(reads: list[dict], plasmid_length: int,
             "differences."
         )
         explanation += _rest_note() + _uncertain_note()
-        outside = len(differences) - len(in_cds)
-        if outside:
-            explanation += (f" {outside} difference(s) lie outside "
-                            "the coding sequence.")
     else:
         state = "partial"
         shown = insert_pct if judged_on_insert else pct
@@ -922,6 +935,7 @@ def verdict(reads: list[dict], plasmid_length: int,
            "n_changing": len(changing), "n_uncertain": len(uncertain),
            "explanation": explanation,
            "redundant_reads": redundant,
+           "n_outside": len(differences) - len(in_cds),
            "cassettes": per_cassette if len(per_cassette) > 1 else []}
     if insert_pct is not None:
         out["insert_covered_pct"] = round(insert_pct, 1)

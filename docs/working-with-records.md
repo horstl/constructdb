@@ -211,9 +211,9 @@ scaffolded or engineered — or **native**. It is a tick box when the
 construct is created or uploaded, it can be changed afterwards from
 "Correct this construct" (the change is recorded in the history), and it
 shows as a pill on the construct and as a column in the construct list and
-the project's own list. Constructs entered before this existed show
-nothing rather than claiming to be wild-type: not stated is not the same
-as native.
+the project's own list. A construct with neither set shows nothing
+rather than claiming to be wild-type: not stated is not the same as
+native.
 
 A project carries whoever is working on it, alongside its name and
 description. That field is free text rather than a list of users, because
@@ -306,11 +306,6 @@ tube with no owner is worse than a name that has gone. An entry can only
 be deleted while nothing points at it, which covers the case of a
 mistyped name added a minute ago.
 
-Nothing had to be migrated for this. `owner` on a project and
-`created_by` on a construct are still there with whatever was typed into
-them, and are shown wherever no person is linked. Picking a name from
-the dropdown is what links it.
-
 ## Boxes
 
 Under **Boxes**, top right, built the same way as the people list and for
@@ -326,14 +321,6 @@ that is full or gone is marked *no longer in use* rather than deleted:
 it drops out of the dropdown for new constructs but stays selected on
 the ones already in it, because the tubes have not moved. Deleting is
 only possible while a box holds nothing.
-
-Nothing had to be migrated. The old free-text `box` field is still
-there and still shown wherever no box is linked; picking a box from the
-dropdown is what replaces it. An earlier version of this page also
-listed the names that existed only as text and offered to adopt them in
-one click, which was useful exactly once, on the installation that had
-them — to anyone starting fresh it was a panel of nothing, explaining a
-field they had never seen.
 
 ## Publications
 
@@ -373,8 +360,7 @@ because the codons at each junction straddle the boundary, their
 overhang bases being shared between vector and insert.
 
 An uploaded plasmid has no insert to speak of, so it falls back to its
-mature protein. Constructs entered before this change keep the grouping
-they had until `scripts/recompute_properties.py` is run.
+mature protein.
 
 ## Similar proteins
 
@@ -457,6 +443,50 @@ it looks right.
 with a structure, a read, an expression record, a publication, a
 correction, a box and a person hanging off it, and checks each one
 arrives in the workbook with its file actually present at the path given.
+
+## Updating many records from an edited export
+
+Twenty constructs made the same way need the same sentence in each
+expression note. Typing it twenty times is how notes end up in nineteen
+records. So the export goes the other way too: download the workbook,
+fill a column in a spreadsheet, upload it again.
+
+It is on the Export page, behind a fold called *Update records from an
+edited export*, because it is the one place where a single click changes
+many records at once. Uploading does not apply anything. The page first
+shows every change it proposes, construct by construct, old value beside
+new, and only then offers a button. Nothing is written until that button
+is pressed.
+
+Eight columns are read back: Name, Comment, Expression notes, Ordered
+from, Order date, Ordered as, eLabFTW and Benchling. Everything else in
+the sheet is ignored — the molecular weight, the length, the status, the
+plasmid size are worked out from the sequence, and a number typed over
+one of them in a spreadsheet would be a lie the database then repeated.
+The sheet still carries them because an export is for reading.
+
+What it will not do, by construction:
+
+- **Create.** A row whose `ID` is not already in the database is listed
+  as unknown and skipped. There is no way to add constructs this way;
+  they are added one at a time, with their sequence.
+- **Delete.** A construct missing from the file is left alone. The file
+  is read as a set of changes, not as the new state of the world.
+- **Invent a person.** A name in the Person column must match somebody
+  already on the People page. An unmatched name is reported and skipped,
+  so a typo makes no second Horst.
+
+Every change is a revision like any other, with the name and reason
+given on the confirmation form, and each construct's Versions page shows
+it and can put it back. A revert is per construct — there is no single
+undo for a whole upload, which is the other reason for the preview.
+
+`app/bulk.py` reads the plan and applies it; the plan is carried through
+the confirmation step as JSON rather than by re-reading the file, so what
+is applied is exactly what was shown. `tests/test_bulk.py` drives the
+whole round trip through the web interface and checks each of the
+refusals above, that the preview writes nothing, and that a viewer-mode
+session cannot reach the route at all.
 
 ## Where things are in the top bar
 

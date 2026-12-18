@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}Export{% endblock %}
+{% block content %}
+
+<h1>Export</h1>
+
+{% if request.query_params.get('updated') %}
+<div class="note">
+  {{ request.query_params.get('updated') }} construct(s) updated. Each
+  change is in that construct's own history, under Versions, and can be
+  put back from there.
+</div>
+{% endif %}
+
+<p class="lead">The whole database as one workbook: constructs, cassettes,
+sequences, reads, structures, expression records, publications, history,
+vectors, projects, people, boxes and the trash, one sheet each.</p>
+
+<p><a class="btn" href="{{ base }}/export.xlsx">Download constructdb_export.xlsx</a></p>
+
+{% if editable() %}
+<details class="seqfold" {% if plan %}open{% endif %}>
+  <summary>Update records from an edited export</summary>
+
+  {% if not plan %}
+  <p>Fill a column in for several constructs at once: download the export,
+  type into the <strong>Constructs</strong> sheet, and upload it here.
+  Twenty constructs that were all made the same way need the sentence
+  typed once, not twenty times.</p>
+
+  <p>Only these columns are read, and only on the Constructs sheet:</p>
+  <ul class="small">
+    {% for column, pair in fields.items() %}<li><code>{{ column }}</code></li>{% endfor %}
+    <li><code>{{ person_column }}</code> — must be somebody already in the
+      database; a name that is not is reported, not created.</li>
+  </ul>
+
+  <p class="hint">Everything else is ignored. The protein mass, the
+  coverage, the warnings and the rest are worked out from the sequence,
+  so typing over them in a spreadsheet would not correct anything — it
+  would only disagree with the sequence until the next recompute. Those
+  columns are not looked at.</p>
+
+  <p class="hint">Rows are matched on <code>ID</code>. An identifier that
+  is not in the database is reported and skipped — nothing is created. A
+  construct missing from the file is left alone — nothing is deleted.
+  Sequences, vectors and verification cannot be changed this way at all.</p>
+
+  <form method="post" action="{{ base }}/export/update"
+        enctype="multipart/form-data">
+    <label for="workbook">Edited export</label>
+    <input type="file" id="workbook" name="workbook" accept=".xlsx" required>
+    <div class="hint">Nothing is written yet. The next screen lists every
+      change and asks.</div>
+    <button class="btn" type="submit">Read the file</button>
+  </form>
+
+  {% else %}
+
+  {% if plan.note %}
+  <div class="alert err">{{ plan.note }}</div>
+  <p><a href="{{ base }}/export">Try another file</a></p>
+
+  {% else %}
+  <p class="small">{{ filename }} — {{ plan.rows }} row(s) read,
+    {{ plan.unchanged }} already matching.</p>
+
+  {% if plan.unknown %}
+  <div class="alert warn">
+    {{ plan.unknown | length }} identifier(s) in the file are not in the
+    database and were skipped: {{ plan.unknown[:12] | join(', ') }}{% if plan.unknown | length > 12 %}, …{% endif %}
+  </div>
+  {% endif %}
+
+  {% if plan.missing_people %}
+  <div class="alert warn">
+    Not a person in the database, so the owner was left alone:
+    {{ plan.missing_people | join(', ') }}. Add them under People first if
+    the name is right.
+  </div>
+  {% endif %}
+
+  {% if not plan.changes %}
+  <p>Nothing to change — the file matches the database.</p>
+  <p><a href="{{ base }}/export">Back</a></p>
+  {% else %}
+
+  {% if plan.crowded %}
+  <div class="alert err">
+    This would change {{ plan.constructs | length }} constructs. That is a
+    lot. If you only edited a few, the file is probably not the one you
+    meant, or the spreadsheet reformatted the columns when it opened.
+    Read the list before going on.
+  </div>
+  {% endif %}
+
+  <p><strong>{{ plan.changes | length }} change(s)</strong> to
+    {{ plan.constructs | length }} construct(s):</p>
+
+  <table class="small">
+    <thead><tr><th>Construct</th><th>Field</th><th>From</th><th>To</th></tr></thead>
+    <tbody>
+      {% for change in plan.changes %}
+      <tr>
+        <td><a href="{{ base }}/constructs/{{ change.identifier }}">{{ change.identifier }}</a></td>
+        <td>{{ change.label }}</td>
+        <td class="muted">{{ change.old or '—' }}</td>
+        <td>{{ change.new or '—' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <form method="post" action="{{ base }}/export/update/apply">
+    <input type="hidden" name="plan_json" value="{{ plan_json }}">
+    <label for="changed_by">Your name</label>
+    <input type="text" id="changed_by" name="changed_by" required>
+    <label for="why">Why</label>
+    <input type="text" id="why" name="why"
+           placeholder="e.g. filled in the expression notes for the whole project">
+    <div class="hint">Each change is recorded in the construct's own
+      history and can be put back one at a time.</div>
+    <button class="btn danger" type="submit">Apply these
+      {{ plan.changes | length }} change(s)</button>
+    <a class="btn ghost" href="{{ base }}/export">Cancel</a>
+  </form>
+  {% endif %}
+  {% endif %}
+  {% endif %}
+</details>
+{% endif %}
+
+{% endblock %}

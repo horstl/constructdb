@@ -22,7 +22,8 @@ from starlette.middleware.sessions import SessionMiddleware
 from pathlib import Path
 from urllib.parse import quote_plus
 
-from . import (export, genbank_io, orders, revisions, sap, sequencing,
+from . import (bulk, export, genbank_io, orders, revisions, sap,
+               sequencing,
                service, similarity, structure)
 from .assembly import AssemblyError, clean_sequence, fragment_sequences
 from .config import (
@@ -2737,6 +2738,63 @@ def download_fasta(identifier: str, what: str = "mature", cassette: int = 1,
     return Response(genbank_io.to_fasta(header, seq), media_type="text/plain",
                     headers={"Content-Disposition":
                              f'attachment; filename="{name}.fasta"'})
+
+
+@app.get("/export", response_class=HTMLResponse)
+def export_page(request: Request, session: Session = Depends(get_session)):
+    """The download, and -- folded away -- the way back in."""
+    return templates.TemplateResponse(request, "export.html", {
+        "request": request, "plan": None, "fields": bulk.FIELDS,
+        "person_column": bulk.PERSON_COLUMN,
+    })
+
+
+@app.post("/export/update", response_class=HTMLResponse)
+async def export_update_preview(request: Request,
+                                session: Session = Depends(get_session)):
+    """Read an edited export and say what it would change. Writes nothing."""
+    from openpyxl import load_workbook
+
+    form = await request.form()
+    upload = form.get("workbook")
+    if not getattr(upload, "filename", ""):
+        raise HTTPException(400, "Choose the edited export file.")
+    try:
+        workbook = load_workbook(io.BytesIO(await upload.read()),
+                                 read_only=True, data_only=True)
+    except Exception as exc:                        # noqa: BLE001
+        raise HTTPException(
+            400, f"That file could not be read as a spreadsheet: {exc}")
+
+    plan = bulk.read_plan(workbook, session)
+    return templates.TemplateResponse(request, "export.html", {
+        "request": request, "plan": plan, "fields": bulk.FIELDS,
+        "person_column": bulk.PERSON_COLUMN,
+        "filename": upload.filename,
+        "plan_json": json.dumps([c.__dict__ for c in plan.changes]),
+    })
+
+
+@app.post("/export/update/apply")
+def export_update_apply(request: Request, plan_json: str = Form(...),
+                        changed_by: str = Form(""), why: str = Form(""),
+                        session: Session = Depends(get_session)):
+    """Apply the plan that was shown -- not the file, which is not re-read."""
+    try:
+        rows = json.loads(plan_json)
+    except ValueError:
+        raise HTTPException(400, "The confirmation was malformed.")
+    plan = bulk.Plan(changes=[bulk.Change(**row) for row in rows])
+    if not plan.changes:
+        return redirect(request, "/export")
+
+    revisions.attribute(
+        session, changed_by,
+        why or f"bulk update from an edited export "
+               f"({len(plan.changes)} field(s))")
+    touched = bulk.apply_plan(plan, session)
+    session.commit()
+    return redirect(request, f"/export?updated={touched}")
 
 
 @app.get("/export.xlsx")

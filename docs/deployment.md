@@ -190,16 +190,16 @@ operation, and the one case where the two have to move together: a
 database restored from before a schema change, opened by the current
 code, is migrated forward on the next start.
 
-### After updating: bringing old records forward
+### Re-deriving stored results
 
-Nothing stored is recomputed on its own: a construct
-keeps the numbers it was given when it was entered, which is the right
-default — numbers already written into a thesis should not change under
-you — but it means a change to how a protein is derived reaches only the
-constructs entered afterwards.
+Nothing stored is recomputed on its own: a construct keeps the numbers it
+was given when it was entered, which is the right default — numbers
+already written into a thesis should not change under you — but it means
+a change to a vector's recipe, or to how a protein is derived, reaches
+only the constructs entered afterwards. Two scripts close that gap on
+demand.
 
-`scripts/recompute_properties.py` is the other half of that. It derives
-the translation, the processing chain, the mature protein and then the
+`scripts/recompute_properties.py` derives the translation, the processing chain, the mature protein and then the
 properties again, for every construct or for the ones you name, and
 prints what changed. It derives the sequences rather than only
 recomputing numbers from the stored ones, because recomputing the
@@ -224,8 +224,9 @@ to the judging rules — a new quality rule, a new kind of difference, a
 change to what counts as a mismatch — reaches only reads uploaded
 afterwards. This runs the current rules over the stored `.ab1` files
 again. It re-derives each verdict from the trace rather than
-recomputing it from the stored report, for the same reason as above: the
-stored report is the old version's opinion. It prints every read and
+recomputing it from the stored report, for the same reason as above: a
+stored report is the opinion of whichever rules were in force when it
+was written. It prints every read and
 verdict that moved.
 
 ```bash
@@ -243,7 +244,7 @@ scripts take the same arguments: identifiers to limit them, `--dry-run`,
 systemd unit's environment, so it looks for the database beside itself
 rather than in `/var/lib/constructdb` — and the application would create
 an empty one there and report, cheerfully, that there are no constructs.
-Every script now prints the database it opened on its first line, and
+Every script prints the database it opened on its first line, and
 stops with instructions rather than inventing one. `--data-dir` and
 `CONSTRUCTDB_DATA` do the same thing; `systemctl show constructdb -p
 Environment` says which directory the service uses.
@@ -252,57 +253,31 @@ Run it as the service user, not as root. Writing as root leaves
 root-owned `-wal` and `-shm` files next to the database and the service
 then cannot write to it; the script refuses rather than letting that
 happen, though `--dry-run` as root is fine since it writes nothing. The
-same applies to `purge_trash.py`, where the empty-database trap would
-have been worse.
+same applies to `purge_trash.py`.
 
-It leaves identifiers, names, comments, the change history, the trash,
-reads, structures and expression records alone, and it is safe to run
-twice: the second run reports nothing changed.
+Both leave identifiers, names, comments, the change history, the trash,
+structures and expression records alone, and both are safe to run twice:
+the second run reports nothing changed.
 
-Saved versions start empty after an upgrade, since nothing was recorded
-before there was anywhere to record it. Each construct gets its first
-version the next time it is saved, and from then on the history is
-complete.
+### The schema
 
-The schema catches up by itself on start: every
-column a model declares is compared against the live table and anything
-missing is added, so a database from the first deployment keeps working
-without a migration framework and without being recreated. There is no
-down-migration, so take a copy of the database file first — the backup
-script in `deploy/` does nothing else.
+The schema catches up by itself on start: every column a model declares
+is compared against the live table and anything missing is added, so a
+database from an older version of the code keeps working without a
+migration framework and without being recreated. A column added to a
+table that already has rows is added without NOT NULL, because SQLite
+will not do otherwise.
 
-The list of columns used to be written out by hand in `app/db.py`, which
-failed exactly once in the way hand-written lists do: it was keyed by
-table name and one key said `structures` where the table is
-`structure_files`. A key matching no table is skipped in silence, so the
-column was never added, every page touching a structure returned a 500 on
-the server, and every test passed, because a test database is created
-whole by `create_all()` and never migrated at all.
-`tests/test_migration.py` now builds a database with columns removed and
+There is no down-migration, so take a copy of the database file first —
+the backup script in `deploy/` does nothing else.
+
+`app/db.py` reads the column list from the SQLAlchemy models rather than
+from a list kept by hand, so a model and its table cannot drift apart.
+`tests/test_migration.py` builds a database with columns removed and
 opens it, which is the only test here that exercises the path a running
-installation actually takes.
-
-Reads judged before coverage was counted from base calls keep the
-figures they were given: their stored reports have no record of where
-the trace was Q20 or better, and guessing would be worse than leaving
-them. `scripts/recheck_reads.py` re-reads the stored `.ab1` files and
-puts them on the current basis. Expect some coverage percentages to fall
-when you do — a weak read that aligned over 287 bases may only have had
-usable calls at 196 of them, and the old number counted the span.
-
-
-If any vector uses the SUMO protease step, run `fix_sumo_recipe.py`
-before `recompute_properties.py`. The old preset matched a bare `GG` and
-took the *last* copy, which in an insert carrying a GS linker is inside
-the protein rather than at the end of the SUMO domain. The mature
-protein was then a short C-terminal remnant, and the mass, extinction
-coefficient and A280 shown for the construct were all computed from it.
-The script rewrites only recipes that hold exactly the old definition:
-
-    .venv/bin/python scripts/fix_sumo_recipe.py --dry-run
-    .venv/bin/python scripts/fix_sumo_recipe.py
-    .venv/bin/python scripts/recompute_properties.py --dry-run
-
+installation actually takes: a test database is created whole by
+`create_all()` and never migrated at all, so without it this path has no
+coverage.
 
 ## Two passwords: viewing and editing
 

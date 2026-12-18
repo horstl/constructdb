@@ -153,10 +153,8 @@ protein can be scored and compared side by side.
 
 **Plain** and **Rainbow** take everything off the cartoon first — the
 surface and any of the three overlays — and un-press those buttons. They
-are what you press to get back to where you started, and before this they
-redrew the cartoon underneath whatever was on top of it, so pressing
-Plain with a surface on did nothing at all and the button looked dead.
-**Reset view** does the same and re-frames.
+are what you press to get back to where you started. **Reset view** does
+the same and re-frames.
 
 **Shifted pKa** in the viewer row draws the residues the calculation
 found: a grey cartoon with each one in sticks, warm where the pKa is

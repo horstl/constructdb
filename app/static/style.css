@@ -95,6 +95,13 @@ button, .btn {
 }
 button:hover, .btn:hover { filter: brightness(1.08); text-decoration: none; }
 button.ghost, .btn.ghost { background: #fff; color: var(--accent); }
+
+/* For the one button that changes many records at once. Not red: it is
+   a legitimate thing to do, and a red button on an ordinary task teaches
+   people to click red buttons. Just not the same blue as "Download". */
+button.danger, .btn.danger {
+  background: var(--warn); border-color: var(--warn); color: #fff;
+}
 .actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 1rem; align-items: center; }
 
 .pill {

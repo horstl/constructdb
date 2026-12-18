@@ -132,10 +132,17 @@ checking. The skill lives in `app/static/skills/`, and
 `tests/test_skill.py` pulls every JSON block out of it and runs it
 through the real engine against the leader it claims to belong to —
 documentation that somebody acts on without checking is the dangerous
-kind, and a recipe that cuts two residues off is not visibly broken
-anywhere on the page. That test has already caught one error in it: a
-two-residue SUMO motif that cuts inside any passenger protein
-containing a GG.
+kind, and a recipe that cuts in the wrong place is not visibly broken
+anywhere on the page.
+
+A protease motif has to be specific enough to match once. SUMO protease
+is the instructive case: it recognises the folded Ulp1 domain and cuts
+after the diglycine ending `[EQ]Q[IT]GG`, so the preset matches that and
+cuts at the end of the match. A bare `GG` would also match a GS linker
+inside the passenger protein, and the mature protein would then be a
+C-terminal remnant with the mass, extinction coefficient and A280 to
+match. Anything written into the recipe box is held to the same standard:
+if a motif could occur twice, say which occurrence is meant.
 
 **Worked examples** on the vector form show what a real vector looks like
 entered — pET-28a(+), pET-29a(+), His–TEV, His–SUMO, a C-terminal His, a
@@ -172,9 +179,6 @@ of proteins, threonine 69%, valine 64%, and roughly 13% of eligible
 proteins keep the methionine anyway — so the note names the partial cases,
 and says so the other way round too when the second residue is large and
 the methionine stays.
-
-Constructs entered before this existed keep the numbers they were given;
-`scripts/recompute_properties.py` brings them forward.
 
 Only the mass is worth printing twice. Measured on a 264-residue protein:
 the mass moves 131.2 Da (0.46%) and A280 follows it, the Bjellqvist pI
@@ -283,21 +287,17 @@ read's verdict is worked out once, at upload, against the sequence the
 construct had then. Move that sequence and every stored verdict
 silently describes a sequence that no longer exists: reads that matched
 the old plasmid still say "confirmed", and differences from the new one
-are not reported at all. Correcting an assembled construct had this
-fault too and now shares the same fix.
+are not reported at all. Correcting an assembled construct re-judges
+them for the same reason.
 
 Whether the protein is designed or native is set with the rest of the
-details under **Edit**, not here. It used to be settable only when a
-construct was created or through "Correct this construct", so for an
-uploaded plasmid — which never sees that form — a box ticked wrongly at
-upload was permanent.
+details under **Edit**, not here, so a box ticked wrongly at upload can
+be put right afterwards.
 
 The old plasmid is recoverable. For an uploaded construct the sequence
 is an input rather than something derived, so it is part of the version
-snapshot and **Versions** will put it back — which it would not have
-done before this, because the snapshot held the GenBank file but not
-the sequence, and a restore would have left one version's file beside
-another version's bases.
+snapshot — the GenBank file and the bases together — and **Versions**
+will put it back.
 
 ## The plasmid map
 
