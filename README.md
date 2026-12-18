@@ -70,6 +70,36 @@ below, and most of them are small to change.
   stays there until the purge job removes it, no sooner than
   180 days (six months) after deletion
 
+## What it looks like
+
+A construct's own page. Everything below the name is derived from the
+insert and the vector — the plasmid, the protein, the numbers:
+
+![A construct page: identifier, protein properties for the fusion and the mature protein side by side](docs/images/construct.png)
+
+The map on the same page, drawn from the annotated GenBank the download
+button gives you. The vector's own features — promoter, operator, tags,
+resistance marker, origin — are carried into the assembled plasmid's
+coordinates, and the insert, the expressed protein and the mature
+protein after TEV cleavage are added on top:
+
+![A circular plasmid map with the T7 promoter, lac operator, RBS, TEV site, insert, AmpR and ori labelled](docs/images/map.png)
+
+The construct list, filterable by project, vector, person, box and
+verification status:
+
+![The construct list: five constructs with their proteins, sizes, boxes, owners and verification badges](docs/images/constructs.png)
+
+These are real screenshots of the demo data in **[demo/](demo/)** — a
+synthetic vector and five public proteins — which loads into an empty
+database in one command and is a reasonable way to look around before
+putting anything of your own in:
+
+```bash
+.venv/bin/python scripts/load_demo.py --data-dir /tmp/constructdb-demo
+CONSTRUCTDB_DATA=/tmp/constructdb-demo .venv/bin/uvicorn app.main:app --port 8000
+```
+
 ## What it deliberately refuses to do
 
 
@@ -141,6 +171,7 @@ Then open `http://127.0.0.1:8077/` and log in with `test`.
 | [docs/structures.md](docs/structures.md) | structure upload, the sequence check, SAP and pKa |
 | [docs/working-with-records.md](docs/working-with-records.md) | people, boxes, publications, versions, deletion, search, export |
 | [docs/internals.md](docs/internals.md) | code layout, how the tests are built, the pI values |
+| [demo/README.md](demo/README.md) | the demo vector and inserts, and where they come from |
 
 ## Tests
 
